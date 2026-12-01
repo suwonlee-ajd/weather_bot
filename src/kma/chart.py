@@ -16,6 +16,8 @@ BASE = "https://www.weather.go.kr/w/repositary/image/cht/img"
 REFERER = "https://www.weather.go.kr/w/image/chart/analysis.do"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
+# 올리는 일기도 — PRODUCT_LABEL 의 다른 코드로 바꿀 수 있음
+PRODUCT = "surf"
 PRODUCT_LABEL = {
     "surf": "지상일기도",
     "ghmd_s24": "지상 24시간 예상일기도",
@@ -50,7 +52,7 @@ def _slots(now_utc: dt.datetime, back: int) -> list[dt.datetime]:
 
 
 def fetch_latest_chart(
-    product: str = "surf",
+    product: str = PRODUCT,
     *,
     now: dt.datetime | None = None,
     back: int = 5,

@@ -12,7 +12,8 @@ from concurrent.futures import Future
 from dataclasses import dataclass
 
 from src.common.config import Config
-from src.kma.chart import fetch_latest_chart
+from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
+from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
 from src.weekly.card import render_png
 from src.weekly.forecast import WeekForecast, build_week
@@ -23,6 +24,8 @@ log = logging.getLogger(__name__)
 
 # 개별 요청은 저마다 timeout 이 있음 — 이것은 영역 전체가 늘어질 때의 마지막 한도
 SECTIONS_TIMEOUT_SEC = 300
+# 카드·지도 PNG 배율
+CARD_SCALE = 2
 
 
 class WeatherUnavailable(RuntimeError):
@@ -63,7 +66,7 @@ class Context:
 
     @property
     def scale(self) -> int:
-        return self.cfg.card_scale
+        return CARD_SCALE
 
     def _weather(self) -> Weather:
         # 기다림이 넘치면 TimeoutError 그대로
@@ -93,7 +96,7 @@ class Context:
             return None
         log.info("%s %s bytes", title, f"{len(png):,}")
         return Attachment(png, title, alt, filename=f"{slug}-{self.week_start:%Y%m%d}.png",
-                          keep_days=self.cfg.card_keep_days, pattern=f"{slug}-*.png")
+                          keep_days=CARD_KEEP_DAYS, pattern=f"{slug}-*.png")
 
 
 @dataclass(frozen=True)
@@ -128,9 +131,8 @@ def card_block(ctx: Context) -> Block | None:
 
 def chart_block(ctx: Context) -> Block:
     """글 없이 그림과 출처만. 기상청이 2일치만 보관해 보존을 카드보다 길게 둠."""
-    product = ctx.cfg.chart_product
-    chart = fetch_latest_chart(product, back=5)
+    chart = fetch_latest_chart(back=5)
     log.info("일기도 %s (%s bytes)", chart.url, f"{len(chart.png):,}")
     att = Attachment(chart.png, chart.label, f"기상청 {chart.label}", filename=chart.filename,
-                     keep_days=ctx.cfg.chart_keep_days, pattern=f"{product}_*.png")
+                     keep_days=CHART_KEEP_DAYS, pattern=f"{PRODUCT}_*.png")
     return Block(None, f"{chart.label} · 기상청", att)

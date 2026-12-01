@@ -32,7 +32,7 @@ tail -50 "$D"/weather-mention.error.$(date +%F).log
 **회전·보관** — 자정을 넘겨 떠 있는 멘션 봇만 loguru 가 회전시킴. 그때 지난
 파일을 `gz` 로 압축하고 90일 지난 것을 지움. 한 번 돌고 끝나는 주간 게시·정리
 (`weekly-weather.*`·`cleanup.*`)는 회전이 일어나지 않아 `.log` 그대로 남고, 90일 뒤
-`bin/cleanup.py`(매일 04:00 `weather-cleanup.timer`, `LOG_KEEP_DAYS`)가 지움 —
+`bin/cleanup.py`(매일 04:00 `weather-cleanup.timer`)가 지움 —
 loguru 는 회전할 때만 압축·삭제하고, 프로세스가 끝날 때는 하지 않기 때문.
 위치는 `LOG_DIR` 환경변수로 옮길 수 있음. `logs/` 는 `.gitignore` 에 있음.
 
@@ -174,11 +174,11 @@ data/cache/weatheri-blossom-2026.json  ← 웨더아이 벚꽃 예상표를 읽�
 파일명이 이미 `weekly-weather-*` · `foliage-*` · `snow-*` · `blossom-*` · `typhoon-*` · `heat-*` · `surf_*` 로 갈리므로 얻는 것이 없음.
 같은 디렉터리를 패턴만 달리해 여러 번 훑음.
 
-| 설정 | 기본 | 대상 |
+| 상수 | 값 | 대상 |
 |---|---|---|
-| `CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 첫눈 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
-| `CHART_KEEP_DAYS` | `30` | `{CHART_PRODUCT}_*.png` 일기도 (기본 `surf_*.png`) |
-| `LOG_KEEP_DAYS` | `90` | `logs/` — 주간 게시·정리 로그는 이것만 지움(멘션 봇 로그는 loguru 도 지움) |
+| `retention.CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 첫눈 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
+| `retention.CHART_KEEP_DAYS` | `30` | `surf_*.png` 일기도 |
+| `logsetup.RETENTION_DAYS` | `90` | `logs/` — 주간 게시·정리 로그는 이것만 지움(멘션 봇 로그는 loguru 도 지움) |
 
 일기도가 카드보다 긴 이유는 **다시 받을 수 없기 때문.** 카드는 코드가
 언제든 다시 만들지만, 기상청은 일기도를 2일치만 보관함.

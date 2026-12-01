@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import os
 
 from src.common.cache import get_or_set
 from src.kma.page import Scrape, ScrapedDay
@@ -10,7 +9,8 @@ from src.kma.regions import Region
 from src.kma.scrape import scrape_range
 from src.mention.parse import MAX_FORECAST_DAYS
 
-CACHE_TTL_SEC = int(os.environ.get("MENTION_CACHE_TTL", "3600"))
+# 기상청이 하루 네 번만 갱신함 — 시도·동 동네예보는 이 캐시를 쓰지 않음
+CACHE_TTL_SEC = 3600
 
 
 def cached_scrape(region: Region, now: dt.datetime) -> Scrape:

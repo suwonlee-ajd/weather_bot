@@ -10,13 +10,17 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-# dry-run 산출물은 그때 보고 끝나므로 길게 둘 이유가 없음
-DEFAULT_KEEP_DAYS = 14
+# DATA_DIR 아래 dry-run 그림 자리 — 정리 타이머(bin/cleanup.py)도 여기를 치움
+IMG_DIR = "img"
+# 카드·지도는 언제든 다시 만들 수 있어 길게 둘 이유가 없음
+CARD_KEEP_DAYS = 14
+# 카드보다 길게 — 기상청이 일기도를 2일치만 보관해 지나면 다시 받을 수 없음
+CHART_KEEP_DAYS = 30
 
 
 def sweep(
     directory: Path | str,
-    keep_days: int = DEFAULT_KEEP_DAYS,
+    keep_days: int = CARD_KEEP_DAYS,
     *,
     pattern: str = "*",
     recursive: bool = False,

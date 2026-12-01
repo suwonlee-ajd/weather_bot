@@ -153,7 +153,7 @@ journalctl -u weather-mention -f
 정리 타이머는 꼭 켬 — 주간 게시·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
 loguru 의 회전(gz 압축 + 90일 폐기)은 자정을 넘겨 도는 멘션 봇에만 일어나고,
 `weekly-weather.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
-`LOG_KEEP_DAYS`(기본 90일)대로 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 웨더아이 예상표 디스크
+90일 뒤 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 웨더아이 예상표 디스크
 캐시(`data/cache/`)는 지우지 않음 — 해마다 1KB 남짓이고, 지우면 다음 실행이 다시 받음.
 
 주간 게시를 수동으로 한 번 돌려보려면:
@@ -208,7 +208,7 @@ tail -f  "$D"/weather-mention.$T.log            # 전체 흐름
 ```
 
 멘션 봇 로그는 자정에 회전해 gz 로 압축되고 90일 뒤 지워짐(loguru). 주간 게시·정리 로그는
-회전 없이 `.log` 로 남고, 정리 타이머(`bin/cleanup.py`)가 `LOG_KEEP_DAYS` 일 뒤 지움.
+회전 없이 `.log` 로 남고, 정리 타이머(`bin/cleanup.py`)가 90일 뒤 지움.
 
 **파이썬이 뜨기도 전에 죽은 경우**(venv 경로, `.env` 누락, 권한)는 앱 로거가
 잡지 못하므로 journald 를 봄.
@@ -286,5 +286,5 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 - `.env` 는 `KEY=값` 한 줄씩, 따옴표·변수 확장 없이 둠 — systemd(`EnvironmentFile`)와
   `deploy/_env.sh` 가 함께 읽는데 따옴표 처리가 서로 다름(_env.sh 는 따옴표를 값에 남김).
-- 멘션 봇은 광역 예보를 1시간 캐시함(`MENTION_CACHE_TTL`). 기상청은 하루 네 번만 갱신하므로
+- 멘션 봇은 광역 예보를 1시간 캐시함. 기상청은 하루 네 번만 갱신하므로
   멘션마다 긁을 이유가 없고, 남의 서버에 대한 예의이기도 함. 시도·동 동네예보는 멘션마다 받음.

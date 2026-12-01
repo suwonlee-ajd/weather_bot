@@ -1801,7 +1801,7 @@ def fake_attachment(slug: str):
 def weekly_cfg():
     from types import SimpleNamespace
 
-    return SimpleNamespace(card_scale=2, card_keep_days=14, chart_keep_days=30, chart_product="surf")
+    return SimpleNamespace()
 
 
 def weekly_ctx(start: dt.date, today: dt.date | None = None, *, can_render: bool = True, days=None,

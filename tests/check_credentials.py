@@ -12,9 +12,10 @@ OK, FAIL, SKIP = "  ✅", "  ❌", "  ⏭️"
 
 
 def check_slack() -> bool:
+    from src.common.config import weekly_channel
     from src.weekly.health import check_slack as probe
 
-    ok, text = probe(os.environ.get("SLACK_BOT_TOKEN", ""), os.environ.get("SLACK_CHANNEL_ID", ""))
+    ok, text = probe(os.environ.get("SLACK_BOT_TOKEN", ""), weekly_channel(required=False))
     print(f"{OK if ok else FAIL} {text}")
     if ok:
         print("     채널 초대 여부는 실제 게시에서 드러납니다(초대 전이면 channel_not_found)")

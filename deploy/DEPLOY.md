@@ -43,6 +43,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/
 
 # -M: 홈을 미리 만들지 않음 — 만들면 /etc/skel 파일이 들어가 clone 이 "not an empty directory" 로 실패함
 sudo useradd -r -M -d /opt/weather_bot weather
+sudo usermod -aG systemd-journal weather       # 실패 알림(weather-alert@)이 시스템 로그를 읽으려면
 sudo git clone <repo> /opt/weather_bot && sudo chown -R weather: /opt/weather_bot
 cd /opt/weather_bot
 
@@ -53,7 +54,7 @@ sudo apt-get install -y fonts-noto-cjk          # 없으면 카드·지도 글�
 
 sudo -u weather cp .env.example .env
 sudo -u weather chmod 600 .env
-sudo -u weather vi .env                          # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_CHANNEL_ID
+sudo -u weather vi .env                          # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEEKLY_CHANNEL
 ```
 
 > `WRITER=gemini`·`claude` 면 `uv sync` 마다 `--extra gemini`(또는 `claude`)를 함께 줌.
@@ -82,7 +83,7 @@ git clone <repo> ~/workspace/weather_bot
 cd ~/workspace/weather_bot
 
 uv sync --frozen                                  # .python-version 대로 받음 (모델 extra 는 §2 참고)
-cp .env.example .env                              # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_CHANNEL_ID
+cp .env.example .env                              # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEEKLY_CHANNEL
 .venv/bin/python -m playwright install chromium   # --with-deps 는 sudo 가 필요해 뺌
 chmod 600 .env                                    # 토큰이 들어 있음
 ```
@@ -116,6 +117,15 @@ systemctl --user enable --now weather-weekly.timer      # 주간 게시 (월 07:
 systemctl --user status weather-mention
 systemctl --user list-timers 'weather-*'
 journalctl --user -u weather-mention -f
+```
+
+**실패 알림.** 주간 게시·정리가 실패하거나 멘션 봇이 10분에 5번 죽으면 `weather-alert@.service` 가
+`.env` 의 `SLACK_ALERT_CHANNEL` 로 그 회차 로그를 보냄(위 `cp` 에 함께 들어감, enable 불필요).
+봇이 그 채널에 있어야 함. 시험하면 알림 채널에 실제로 올라감:
+
+```bash
+systemctl --user start weather-alert@weather-weekly.service
+journalctl --user -u weather-alert@weather-weekly -n 5   # «실패 알림 보냄» 이면 됨
 ```
 
 ### ⚠️ 로그아웃하면 꺼짐 — lingering
@@ -244,11 +254,16 @@ cd ~/workspace/weather_bot
 git pull
 uv sync --frozen                              # uv.lock 이 바뀌었을 때만 실제로 설치함. 모델 extra 를 쓰면 --extra 도 매번 (§2)
 bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 띄워야 반영됨
+# deploy/*.service · *.timer 가 바뀌었을 때만 — 복사본을 systemd 가 읽음
+cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
 ```
+
+> **채널 이름·실패 알림이 들어간 버전으로 올릴 때:** `.env` 의 `SLACK_CHANNEL_ID` 를 `SLACK_WEEKLY_CHANNEL` 로
+> 바꾸고(옛 이름도 당분간 읽지만 경고를 남김) `SLACK_ALERT_CHANNEL=C…` 를 추가함. 유닛 파일도 위처럼 다시 복사함.
 
 > root 가 있는 서버라면 `sudo -u weather git pull` · `sudo systemctl restart` 로 읽음.
 
-주간 게시와 정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음.
+주간 게시와 정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
 
 ### 되돌리기
 

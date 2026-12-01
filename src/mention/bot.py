@@ -11,6 +11,7 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from slack_sdk.errors import SlackApiError
@@ -30,6 +31,25 @@ LOADING_PREFERRED = (":loading:", ":loading2:", ":bearloading:")
 
 # 이보다 빨리 끝나면 로딩 메시지 없음 (캐시 적중은 0.3초)
 SLOW_REPLY_SEC = 2.0
+
+# 시작할 때 슬랙에 닿지 않으면 기다릴 간격(초) — 마지막 값으로 계속
+STARTUP_RETRY_SEC = (10, 30, 60)
+
+
+def until_reachable[T](what: str, connect: Callable[[], T]) -> T:
+    """슬랙에 닿을 때까지 다시 함(부팅 직후 · 장애). 죽으면 재시작 한도(10분에 5번)를 갉아먹어 1분 장애에도 멈춤.
+
+    네트워크 오류(URLError·DNS·시간 초과)는 모두 OSError. 토큰 오류(SlackApiError·BoltError)는 기다려도 소용없어 그대로 올림.
+    """
+    attempt = 0
+    while True:
+        try:
+            return connect()
+        except OSError as exc:
+            wait = STARTUP_RETRY_SEC[min(attempt, len(STARTUP_RETRY_SEC) - 1)]
+            log.warning("%s — 슬랙에 닿지 않아 %d초 뒤 다시 합니다: %s", what, wait, exc)
+            time.sleep(wait)
+            attempt += 1
 
 
 def resolve_loading_emoji(client) -> str:
@@ -76,7 +96,7 @@ def main() -> int:
     from slack_bolt import App
     from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-    app = App(token=bot_token)
+    app = until_reachable("앱 인증", lambda: App(token=bot_token))
     # Bolt 가 App 로거를 루트 수준으로 되돌려 놓음 — 수준 대신 필터로 잡담을 누르고 재연결 기록은 남김
     app.logger.addFilter(session_only)
     loading = resolve_loading_emoji(app.client)
@@ -96,7 +116,7 @@ def main() -> int:
         """app_mention 과 함께 오는 message 이벤트를 흘려보냄."""
 
     log.info("Socket Mode 연결 시작 (캐시 TTL %d초)", CACHE_TTL_SEC)
-    SocketModeHandler(app, app_token).start()
+    until_reachable("Socket Mode 연결", SocketModeHandler(app, app_token).start)
     return 0
 
 

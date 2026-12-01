@@ -3,6 +3,8 @@
 Description=Weekly Weather - Monday post
 After=network-online.target
 Wants=network-online.target
+# 실패하면 SLACK_ALERT_CHANNEL 로 알림 (deploy/weather-alert@.service)
+OnFailure=weather-alert@%N.service
 
 [Service]
 Type=oneshot

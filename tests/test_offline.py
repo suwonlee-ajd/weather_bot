@@ -2499,34 +2499,59 @@ def test_monsoon_weekly() -> None:
     print("[ok] 장마 — 예보관 서술 인용 + 비 오는 날, 정체전선만이면 «정체전선», 언급 없으면 해당 없음")
 
 
-MID_TEMP_HTML = """<table><caption>최대 10일 후 까지의 육상예보 최저/최고기온(℃)</caption>
-<thead><tr><th colspan="2">지역</th><th>23일 (금)</th><th>24일 (토)</th><th>기온범위</th></tr></thead><tbody>
-<tr><td rowspan="2">서울 인천 경기도</td><td>서울</td><td>25 / 34</td><td>26 / 35</td><td>그래프</td></tr>
-<tr><td>인천</td><td>24 / 31</td><td>25 / 32</td><td>그래프</td></tr>
-<tr><td rowspan="1">강원도 영동</td><td>강릉</td><td>27 / 36</td><td>28 / 37</td><td>그래프</td></tr>
-</tbody></table>"""
-
-
 def test_heat_city_parse() -> None:
-    """중기예보 도시 표 — 전국 범위는 그대로, 도시별 값도 남김(구역 행만). 범위 밖 값이 든 도시는 그 도시만 뺌."""
-    from bs4 import BeautifulSoup
+    """중기예보 격자 — 도시 칸 값으로 전국 범위와 도시별 값, 하늘상태는 낮 칸 다수결에 강수형태(보통 이상)."""
+    import numpy as np
 
     from src.kma import mid_term
-    from src.kma.regions import NATIONWIDE, find_region
+    from src.kma.grid import nearest_cells
     from src.weekly.forecast import _day
 
-    tbl = BeautifulSoup(MID_TEMP_HTML, "lxml").select_one("table")
+    nan = float("nan")
+    # 3x3 격자(약 5km 간격), 0행이 남쪽. 바다 칸(NaN)에 걸린 도시는 값 있는 이웃 칸으로 붙음
+    lat = np.array([[33.0] * 3, [33.05] * 3, [33.1] * 3])
+    lon = np.array([[126.0, 126.05, 126.1]] * 3)
+    tmx = np.array([[nan, 30, 31], [33, 34, 35], [36, 37, nan]])
+    tmn = tmx - 10
+    cells = nearest_cells(lat, lon, ~np.isnan(tmx), {"서울": (33.1, 126.0), "울릉도": (33.1, 126.1),
+                                                      "부산": (33.05, 126.1), "먼곳": (45.0, 140.0)})
+    assert cells == {"서울": (2, 0), "울릉도": (2, 1), "부산": (1, 2)}, cells     # 바다 칸 피함, 먼 점은 뺌
     fri, sat = dt.date(2027, 7, 23), dt.date(2027, 7, 24)
-    days = mid_term._temperatures(tbl, SUMMER_WEEK, NATIONWIDE)
-    assert (days[fri].tmin_lo, days[fri].tmin_hi, days[fri].tmax_lo, days[fri].tmax_hi) == (24, 27, 31, 36)
-    assert days[fri].cities == {"서울": (25, 34), "인천": (24, 31), "강릉": (27, 36)}, days[fri].cities
-    assert days[sat].cities["강릉"] == (28, 37) and days[sat].source == "중기예보"
-    yeongdong = mid_term._temperatures(tbl, SUMMER_WEEK, find_region("영동"))
-    assert yeongdong[fri].cities == {"강릉": (27, 36)} and yeongdong[fri].tmax_lo == 36
+    days = mid_term._temperatures([fri, sat], [tmn, tmn + 1], [tmx, tmx + 1], cells)
+    assert (days[fri].tmin_lo, days[fri].tmin_hi, days[fri].tmax_lo, days[fri].tmax_hi) == (25, 27, 35, 37)
+    assert days[fri].cities == {"서울": (26, 36), "울릉도": (27, 37), "부산": (25, 35)}, days[fri].cities
+    assert days[sat].cities["서울"] == (27, 37) and days[sat].source == "중기예보" and days[sat].pop is None
+
+    def grid(v: float) -> np.ndarray:
+        return np.full((3, 3), v)
+    # 흐림 두 칸·맑음 한 칸, 강수가능성 '보통'(2) 칸의 강수형태 비(1) → «흐림, 비». '조금'(1) 은 강수형태를 안 붙임
+    assert mid_term._day_sky([grid(4), grid(4), grid(1)], [grid(2), grid(0), grid(0)],
+                             [grid(1), None, None], cells) == "흐림, 비"
+    assert mid_term._day_sky([grid(3)], [grid(1)], [grid(3)], cells) == "구름많음"
+    assert mid_term._day_sky([grid(nan)], [grid(0)], [None], cells) is None
+
+    # 발표 시각 후보 — 18시(KST) 발표분은 UTC 09시 파일. 월 07:50 KST 면 일요일 것부터
+    mon = dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST)
+    assert mid_term._base_times(mon) == ["202611290900", "202611280900", "202611270900"]
+    assert mid_term._base_times(mon.replace(hour=19))[0] == "202611300900"
+
     raw = ScrapedDay(fri, 24, 27, 31, 36, source="중기예보", cities={"서울": (25, 34), "깨짐": (25, 99)})
     assert _day(fri, raw, []).cities == {"서울": (25, 34)}
     assert ScrapedDay(fri).cities == {} and DayForecast(fri).cities == {}     # 통보문 날은 비어 있음
-    print("[ok] 더위 도시값 — 중기예보 도시 표를 범위와 함께 도시별로, 구역 행만, 이상한 도시만 뺌")
+    print("[ok] 중기예보 격자 — 도시 칸 값과 범위, 바다 칸 피함, 하늘상태·강수형태, 발표 시각, 이상한 도시만 뺌")
+
+
+def test_region_cities() -> None:
+    """구역마다 중기예보 도시가 있고 좌표가 모두 있음 — 없으면 그 구역 질문이 통째로 실패함."""
+    from src.kma.regions import NATIONWIDE, REGIONS
+    from src.season.places import LAT_LON
+
+    assert len(NATIONWIDE.cities) == 41
+    for region in REGIONS:
+        assert region.cities, region.key
+        missing = [c for c in region.cities if c not in LAT_LON]
+        assert not missing, (region.key, missing)
+    print("[ok] 구역 도시 — 모든 구역에 좌표 있는 도시")
 
 
 def heat_week(cities: dict[str, tuple[float, float]]) -> list[DayForecast]:
@@ -2881,6 +2906,7 @@ if __name__ == "__main__":
     test_heat_weekly()
     test_monsoon_weekly()
     test_heat_city_parse()
+    test_region_cities()
     test_heat_map()
     test_typhoon_parse()
     test_typhoon_weekly()

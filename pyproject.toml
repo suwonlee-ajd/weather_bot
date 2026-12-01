@@ -19,6 +19,8 @@ dependencies = [
     "playwright>=1.49",  # 설치 후 `python -m playwright install chromium` 도 필요
     "loguru>=0.7",
     "pypdf>=5.0",  # 단풍·벚꽃 예상일 PDF(웨더아이) 읽기
+    "numcodecs>=0.15",  # 중기예보 격자(Zarr, blosc 압축) 풀기 — numpy 도 따라옴
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]

@@ -10,17 +10,10 @@ class Region:
     label: str
     notice_stn: str
     # 중기예보 격자에서 값을 읽을 도시 (좌표는 season.places). 범위는 이 도시들의 최저~최고
-    cities: tuple[str, ...] = ()
+    cities: tuple[str, ...]
     aliases: tuple[str, ...] = ()
 
 
-# 개편 전 중기예보 전국 표의 41곳 — 전국 범위와 더위 지도가 이 도시들을 씀
-NATIONWIDE_CITIES = (
-    "서울", "인천", "수원", "파주", "이천", "평택", "춘천", "원주", "강릉", "대전", "세종", "홍성",
-    "청주", "충주", "영동", "광주", "목포", "여수", "순천", "광양", "나주", "전주", "군산", "정읍",
-    "남원", "고창", "무주", "부산", "울산", "창원", "진주", "거창", "통영", "대구", "안동", "포항",
-    "경주", "울진", "울릉도", "제주", "서귀포")
-# 구역 페이지에만 있던 도시는 좌표가 있는 곳만 (속초·서산)
 SUDOGWON = ("서울", "인천", "수원", "파주", "이천", "평택")
 YEONGSEO = ("춘천", "원주")
 YEONGDONG = ("강릉", "속초")
@@ -31,6 +24,11 @@ JEONBUK = ("전주", "군산", "정읍", "남원", "고창", "무주")
 GYEONGNAM = ("부산", "울산", "창원", "진주", "거창", "통영")
 GYEONGBUK = ("대구", "안동", "포항", "경주", "울진", "울릉도")
 JEJU = ("제주", "서귀포")
+# 전국은 개편 전 중기예보 전국 표의 41곳 — 구역 페이지에만 있던 속초·서산은 뺌. 더위 지도도 이 도시들을 씀
+NATIONWIDE_CITIES = tuple(
+    c for c in (*SUDOGWON, *YEONGSEO, *YEONGDONG, *CHUNGNAM, *CHUNGBUK, *JEONNAM, *JEONBUK,
+                *GYEONGNAM, *GYEONGBUK, *JEJU)
+    if c not in ("속초", "서산"))
 
 REGIONS: tuple[Region, ...] = (
     Region("전국", "전국", "108", NATIONWIDE_CITIES, aliases=("전체", "대한민국", "all")),

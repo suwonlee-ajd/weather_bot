@@ -2532,13 +2532,113 @@ def test_heat_city_parse() -> None:
 
     # 발표 시각 후보 — 18시(KST) 발표분은 UTC 09시 파일. 월 07:50 KST 면 일요일 것부터
     mon = dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST)
-    assert mid_term._base_times(mon) == ["202611290900", "202611280900", "202611270900"]
-    assert mid_term._base_times(mon.replace(hour=19))[0] == "202611300900"
+    assert [f"{b:%Y%m%d%H%M}" for b in mid_term._base_times(mon)] == ["202611290900", "202611280900", "202611270900"]
+    assert f"{mid_term._base_times(mon.replace(hour=19))[0]:%Y%m%d%H%M}" == "202611300900"
 
     raw = ScrapedDay(fri, 24, 27, 31, 36, source="중기예보", cities={"서울": (25, 34), "깨짐": (25, 99)})
     assert _day(fri, raw, []).cities == {"서울": (25, 34)}
     assert ScrapedDay(fri).cities == {} and DayForecast(fri).cities == {}     # 통보문 날은 비어 있음
     print("[ok] 중기예보 격자 — 도시 칸 값과 범위, 바다 칸 피함, 하늘상태·강수형태, 발표 시각, 이상한 도시만 뺌")
+
+
+def test_mid_grid_robust() -> None:
+    """격자가 예상과 달라도 — NaN 강수형태는 건너뛰고, 없는 조각은 fill_value, 모양이 다르면 ScrapeError."""
+    import numpy as np
+
+    from src.common import cache
+    from src.kma import grid, mid_term
+    from src.kma.page import ScrapeError
+
+    nan = float("nan")
+    cells = {"서울": (0, 0)}
+    one = np.full((1, 1), 4.0)
+    # 강수가능성은 보통 이상인데 강수형태가 NaN — 예외 없이 하늘상태만
+    assert mid_term._day_sky([one], [np.full((1, 1), 3.0)], [np.full((1, 1), nan)], cells) == "흐림"
+
+    info = {"shape": [2, 2, 2], "chunks": [1, 2, 2], "dtype": "<f4", "fill_value": "NaN",
+            "compressor": None, "dimension_separator": "."}
+    store = grid.GridStore("https://x/s.zarr", {"PTY/.zarray": info,
+                                                "SKY/.zarray": dict(info, chunks=[2, 2, 2])})
+    real_get = grid._get
+    cache.clear()
+    try:
+        grid._get = lambda url, **kw: None          # 모두 404 — 올리지 않은 빈 조각
+        assert np.isnan(store.read("PTY", 1)).all() and store.read("PTY", 1).shape == (2, 2)
+        try:
+            store.read("SKY", 1)                    # 시간 축이 여러 칸씩 묶임 — 조각 번호 ≠ 시간 번호
+            raise AssertionError("묶인 시간 축을 읽었음")
+        except ValueError:
+            pass
+
+        def broken(now):
+            raise KeyError("RPOS/.zarray")
+        real_open, mid_term._open = mid_term._open, broken
+        try:
+            mid_term.fetch_mid_term(dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST))
+            raise AssertionError("격자 오류가 그대로 새어 나감")
+        except ScrapeError as exc:
+            assert "KeyError" in str(exc)
+        finally:
+            mid_term._open = real_open
+    finally:
+        grid._get = real_get
+        cache.clear()
+    print("[ok] 중기예보 격자 이상 — NaN 강수형태, 빈 조각, 묶인 시간 축, 모양 오류는 ScrapeError")
+
+
+def test_grid_allowlist() -> None:
+    """격자 압축 방식·자료형 허용 목록 — pickle 등은 받기 전에 거절, 허용된 방식은 그대로 풂."""
+    import numcodecs
+    import numpy as np
+
+    from src.common import cache
+    from src.kma import grid, mid_term
+
+    data = np.arange(4, dtype="<f4").reshape(1, 2, 2)
+    base = {"shape": [1, 2, 2], "chunks": [1, 2, 2], "dtype": "<f4", "fill_value": "NaN",
+            "filters": None, "dimension_separator": "."}
+
+    class Resp:
+        def __init__(self, content: bytes):
+            self.content = content
+
+    fetched: list[str] = []
+    payload = {"value": b""}
+
+    def fake_get(url, **kw):
+        fetched.append(url)
+        return Resp(payload["value"])
+
+    real_get = grid._get
+    grid._get = fake_get
+    cache.clear()
+    try:
+        # 바이트만 내놓는 방식은 그대로 풂
+        for codec in (None, {"id": "zstd", "level": 1}, {"id": "zlib", "level": 1},
+                      {"id": "blosc", "cname": "zstd", "clevel": 3, "shuffle": 2, "blocksize": 0}):
+            payload["value"] = numcodecs.get_codec(codec).encode(data) if codec else data.tobytes()
+            store = grid.GridStore(f"https://x/{codec and codec['id']}.zarr", {"V/.zarray": dict(base, compressor=codec)})
+            assert np.array_equal(store.read("V", 0), data[0]), codec
+
+        # 객체를 되살리는 방식·글자/객체 자료형·필터는 받기 전에 거절
+        bad = [dict(base, compressor={"id": "pickle"}), dict(base, compressor={"id": "json2"}),
+               dict(base, compressor=None, dtype="|O"), dict(base, compressor=None, dtype="<U4"),
+               dict(base, compressor=None, dtype="이상한값"),
+               dict(base, compressor=None, filters=[{"id": "pickle"}])]
+        fetched.clear()
+        for i, info in enumerate(bad):
+            store = grid.GridStore(f"https://x/bad{i}.zarr", {"V/.zarray": info})
+            try:
+                store.read("V", 0)
+                raise AssertionError(f"허용 목록 밖을 읽었음: {info}")
+            except ValueError:
+                pass
+        assert fetched == [], fetched                  # 거절은 받기 전에
+        assert ValueError in mid_term.GRID_ERRORS      # 중기예보에서는 ScrapeError 로 — 통보문 구간은 살림
+    finally:
+        grid._get = real_get
+        cache.clear()
+    print("[ok] 격자 허용 목록 — blosc·zstd·zlib 는 풀고, pickle·json2·객체/글자 자료형·필터는 받기 전에 거절")
 
 
 def test_region_cities() -> None:
@@ -2906,6 +3006,8 @@ if __name__ == "__main__":
     test_heat_weekly()
     test_monsoon_weekly()
     test_heat_city_parse()
+    test_mid_grid_robust()
+    test_grid_allowlist()
     test_region_cities()
     test_heat_map()
     test_typhoon_parse()

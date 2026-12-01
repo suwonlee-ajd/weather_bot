@@ -14,6 +14,4 @@ SIDE: dict[str, str] = {
     "창원": "t", "진주": "l", "거창": "l", "대구": "l", "제주": "t", "울릉도": "l",
 }
 
-NAMES = NATIONWIDE_CITIES
-
-SPOTS: dict[str, Spot] = {name: spot(name, SIDE.get(name, "r")) for name in NAMES}
+SPOTS: dict[str, Spot] = {name: spot(name, SIDE.get(name, "r")) for name in NATIONWIDE_CITIES}

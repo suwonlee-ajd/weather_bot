@@ -45,6 +45,8 @@ for unit in "${UNITS[@]}"; do
     echo "  $unit — disable 상태라 켜지 않습니다"
     continue
   fi
+  # 재시작 한도에 걸려 멈춘 멘션 봇도 다시 띄울 수 있게
+  [[ "$unit" == *.service ]] && "${SCTL[@]}" reset-failed "$unit" 2>/dev/null || true
   if $restart && [[ "$unit" == *.service ]]; then
     "${SCTL[@]}" restart "$unit"
     echo "  $unit — 다시 띄움"

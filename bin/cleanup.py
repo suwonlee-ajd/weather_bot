@@ -27,6 +27,7 @@ from src.common.retention import (  # noqa: E402
     prune_empty_dirs,
     sweep,
 )
+from src.kma.chart import PRODUCT as CHART_PRODUCT  # noqa: E402
 
 
 def human(size: float) -> str:
@@ -49,6 +50,12 @@ def main(argv: list[str] | None = None) -> int:
     # retention 은 표준 logging 을 씀 — 브리지가 없으면 정리 경고가 어디에도 남지 않음
     setup("cleanup")
 
+    # shortcut: 0.6.2 전에는 .env 로 바꿀 수 있던 보존 일수 — 남은 값이 다르면 알림, 서버 .env 를 정리하면 지움
+    for key, days in (("CARD_KEEP_DAYS", CARD_KEEP_DAYS), ("CHART_KEEP_DAYS", CHART_KEEP_DAYS),
+                      ("LOG_KEEP_DAYS", RETENTION_DAYS)):
+        if (raw := os.environ.get(key, "").strip()) and raw != str(days):
+            print(f"  경고: .env 의 {key}={raw} 는 더 읽지 않습니다 — 보존 기간은 {days}일로 고정")
+
     # Config 는 슬랙 토큰을 요구해 환경변수를 직접 읽음 — 이름·기본값은 config.py 와 같게
     data_root = Path(os.environ.get("DATA_DIR") or "data")
     if not data_root.is_absolute():
@@ -58,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     img_root = data_root / IMG_DIR
     data_targets = [
         (img_root, CARD_KEEP_DAYS, False, "weekly-weather-*.png"),
-        (img_root, CHART_KEEP_DAYS, False, "surf_*.png"),   # src/kma/chart.py PRODUCT 와 같게
+        (img_root, CHART_KEEP_DAYS, False, f"{CHART_PRODUCT}_*.png"),
         # 철 소식 지도는 카드처럼 언제든 다시 만들 수 있음. 패턴은 지도 모듈 INFO.slug 와 같게 — 철 소식 코드를
         # 불러오지 않음(정리 타이머가 그쪽 고장에 같이 멈추지 않게)
         (img_root, CARD_KEEP_DAYS, False, "foliage-*.png"),

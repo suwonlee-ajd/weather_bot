@@ -8,7 +8,7 @@ import pathlib
 import tempfile
 
 os.environ.setdefault("SLACK_BOT_TOKEN", "xoxb-test")
-os.environ.setdefault("SLACK_CHANNEL_ID", "C_TEST")
+os.environ.setdefault("SLACK_WEEKLY_CHANNEL", "C_TEST")
 # 디스크 캐시(data/cache)가 실제 실행이 남긴 웨더아이 표를 돌려주지 않게 — 덮어씀(setdefault 아님)
 _DATA_DIR = tempfile.TemporaryDirectory(prefix="weather-bot-test-")
 os.environ["DATA_DIR"] = _DATA_DIR.name
@@ -830,6 +830,97 @@ def test_mention_delivery() -> None:
     finally:
         bot.answer, bot.SLOW_REPLY_SEC = orig
     print("[ok] 멘션 답 보내기 — 로딩 교체 · 지도 · 실패 시 글로")
+
+
+def test_failure_alert() -> None:
+    """실패 알림 — 오류 줄을 먼저 뽑음, .service 를 붙임, SLACK_ALERT_CHANNEL 이 비면 보내지 않음."""
+    import src.common.alert as alert
+
+    lines = ["INFO 시작", "ERROR 슬랙 점검 실패", "INFO 끝"]
+    text = alert.build_message("weather-mention.service", "start-limit-hit", "", lines, "host")
+    assert "*멘션 봇 실패*" in text and "ERROR 슬랙 점검 실패" in text and "INFO 시작" not in text, text
+    assert "(로그를 읽지 못했습니다)" in alert.build_message("x.service", "", "", [], "host")
+    # 트레이스백은 끝까지 — 예외 이름에 Error 가 없어도 빠지지 않게
+    tb = ["INFO 시작", "Traceback (most recent call last):", '  File "x.py", line 1, in <module>',
+          "src.weekly.sections.WeatherUnavailable: 예보 없음"]
+    text = alert.build_message("weather-weekly.service", "exit-code", "1", tb, "host")
+    assert "WeatherUnavailable: 예보 없음" in text and 'File "x.py"' in text and "INFO 시작" not in text, text
+    # 슬랙 제어 문자는 바꿔 씀 — 로그의 <!here> 가 사람을 부르지 않게
+    assert "&lt;!here&gt;" in alert.build_message("x.service", "", "", ["ERROR <!here>"], "host")
+    # 로그를 못 읽었으면 user·system 두 명령을 다 안내
+    assert "sudo journalctl" in alert.build_message("x.service", "", "", [], "host", None)
+
+    sent: list[tuple[str, str]] = []
+    keys = ("SLACK_ALERT_CHANNEL", "SLACK_BOT_TOKEN", "MONITOR_UNIT")
+    saved = {k: os.environ.pop(k, None) for k in keys}
+    orig = (alert.send, alert.journal_lines, alert.setup)
+    alert.send = lambda channel, text, token: sent.append((channel, text))
+    alert.journal_lines = lambda unit, inv: (["ERROR 게시 실패"], "journalctl --user")
+    alert.setup = lambda app: None          # 진짜 setup 은 logs/ 에 파일을 만들고 루트 로거를 바꿈
+    try:
+        assert alert.main(["weather-weekly"]) == 0 and not sent           # 비우면 조용히 건너뜀
+        os.environ["SLACK_ALERT_CHANNEL"], os.environ["SLACK_BOT_TOKEN"] = "C_ALERT", "xoxb-test"
+        assert alert.main(["weather-weekly"]) == 0
+        assert sent and sent[0][0] == "C_ALERT" and "`weather-weekly.service`" in sent[0][1], sent
+    finally:
+        alert.send, alert.journal_lines, alert.setup = orig
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    print("[ok] 실패 알림 — 오류 줄 · 유닛 이름 · 채널 없으면 건너뜀")
+
+
+def test_weekly_channel_fallback() -> None:
+    """주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 만 있는 .env 도 읽음, 새 이름이 우선."""
+    from src.common.config import weekly_channel
+
+    saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
+    try:
+        os.environ["SLACK_CHANNEL_ID"] = "C_OLD"
+        assert weekly_channel() == "C_OLD"
+        os.environ["SLACK_WEEKLY_CHANNEL"] = "C_NEW"
+        assert weekly_channel() == "C_NEW"
+        del os.environ["SLACK_WEEKLY_CHANNEL"], os.environ["SLACK_CHANNEL_ID"]
+        assert weekly_channel(required=False) == ""
+    finally:
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    print("[ok] 주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 도 읽음")
+
+
+def test_mention_startup_retry() -> None:
+    """멘션 봇 시작 — 슬랙에 닿지 않으면 죽지 않고 다시, 토큰 오류는 그대로 올림."""
+    from urllib.error import URLError
+
+    import src.mention.bot as bot
+
+    tries: list[int] = []
+
+    def flaky():
+        tries.append(1)
+        if len(tries) < 3:
+            raise URLError("DNS 실패")
+        return "연결됨"
+
+    def bad_token():
+        raise RuntimeError("invalid_auth")
+
+    orig = bot.STARTUP_RETRY_SEC
+    bot.STARTUP_RETRY_SEC = (0,)
+    try:
+        assert bot.until_reachable("시험", flaky) == "연결됨" and len(tries) == 3
+        try:
+            bot.until_reachable("시험", bad_token)
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("토큰 오류를 삼킴")
+    finally:
+        bot.STARTUP_RETRY_SEC = orig
+    print("[ok] 멘션 봇 시작 — 슬랙에 닿을 때까지 기다림 · 토큰 오류는 올림")
 
 
 def test_chart_download() -> None:
@@ -2977,6 +3068,9 @@ if __name__ == "__main__":
     test_weekly_body()
     test_writer_backend()
     test_mention_delivery()
+    test_failure_alert()
+    test_weekly_channel_fallback()
+    test_mention_startup_retry()
     test_chart_download()
     test_footer_and_region_variation()
     test_foliage_season()

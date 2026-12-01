@@ -75,7 +75,7 @@ _단풍 지도 · 현황 기상청 날씨누리 · 예상 웨더아이(9/4 발�
 git clone <this repo> weather_bot && cd weather_bot
 uv sync                                         # .venv + uv.lock 대로 설치
 uv run python -m playwright install chromium    # 카드·지도 렌더링용
-cp .env.example .env                            # SLACK_BOT_TOKEN · SLACK_CHANNEL_ID (멘션 봇은 SLACK_APP_TOKEN 도)
+cp .env.example .env                            # SLACK_BOT_TOKEN · SLACK_WEEKLY_CHANNEL (멘션 봇은 SLACK_APP_TOKEN 도)
 chmod 600 .env
 
 set -a && . ./.env && set +a
@@ -104,8 +104,9 @@ set -a && . ./.env && set +a
 | 변수 | 기본값 | 설명 |
 |---|---|---|
 | `SLACK_BOT_TOKEN` | — | **필수.** `xoxb-` 로 시작하는 Bot User OAuth Token |
-| `SLACK_CHANNEL_ID` | — | **필수.** `C` 로 시작하는 채널 ID (채널 이름이 아님) |
+| `SLACK_WEEKLY_CHANNEL` | — | **필수.** 주간 날씨를 올릴 채널. `C` 로 시작하는 채널 ID (채널 이름이 아님) |
 | `SLACK_APP_TOKEN` | — | 멘션 봇에만 필요. `xapp-` (Socket Mode) |
+| `SLACK_ALERT_CHANNEL` | — | 주간 게시·정리·멘션 봇이 실패하면 알릴 채널(`C…`) 또는 사용자(`U…`, 봇 DM). 비우면 알리지 않음 (systemd 로 돌 때만) |
 | `TZ` | — | **`Asia/Seoul` 로 둠.** 로그 파일명·자정 회전이 따름 (`POST_AT` 은 TZ 와 무관하게 늘 KST) |
 | `REGION` | `전국` | 주간 게시의 광역 구역. `부산`·`청주` 같은 도시명, `영남`·`영동` 같은 지명도 알아들음 |
 | `AREA_LABEL` | 구역 정식명 | 카드·본문에 쓸 지역 이름 |

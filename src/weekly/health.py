@@ -32,7 +32,7 @@ def check_slack(token: str, channel: str) -> tuple[bool, str]:
     if not token.startswith("xoxb-"):
         return False, "SLACK_BOT_TOKEN 이 봇 토큰(xoxb-)이 아닙니다. OAuth & Permissions 의 Bot User OAuth Token 을 쓰세요"
     if not channel:
-        return False, "SLACK_CHANNEL_ID 미설정"
+        return False, "SLACK_WEEKLY_CHANNEL 미설정"
     from slack_sdk import WebClient
     from slack_sdk.errors import SlackApiError
 

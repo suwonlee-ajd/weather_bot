@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import os
 
 from src.advice.rules import _pick
 from src.common.config import KST
@@ -10,11 +9,9 @@ from src.kma.regions import REGION_HELP
 from src.mention.parse import DONG_MAX_DAYS, MAX_FORECAST_DAYS
 
 # 문장 끝에 붙임(앞에 두면 내용을 가림). 자료가 없을 때는 안 붙임 — 사용자 잘못이 아님.
-# 유니코드 15.1 ZWJ 라 오래된 클라이언트에서 안 보일 수 있어 환경변수로 바꿀 수 있게 함
-NO_EMOJI = os.environ.get("NO_EMOJI", ":head_shaking_horizontally:")
-
-
-YES_EMOJI = os.environ.get("YES_EMOJI", ":head_shaking_vertically:")
+# NO_EMOJI 는 거절 답 표시로도 쓰임 — answer.py 가 이 글자로 동네예보 거절을 가림
+NO_EMOJI = ":head_shaking_horizontally:"
+YES_EMOJI = ":head_shaking_vertically:"
 
 
 # 기동할 때 실제 user_id 로 채움 — 하드코딩한 이름은 봇 이름이 바뀌면 어긋남

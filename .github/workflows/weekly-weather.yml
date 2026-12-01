@@ -54,7 +54,6 @@ jobs:
           REGION: ${{ vars.REGION }}
           AREA_LABEL: ${{ vars.AREA_LABEL }}
           WRITER: ${{ vars.WRITER }}
-          CHART_PRODUCT: ${{ vars.CHART_PRODUCT }}
           POST_AT: "08:00"
         run: uv run python -m src.weekly ${{ inputs.dry_run && '--dry-run' || '' }}
 

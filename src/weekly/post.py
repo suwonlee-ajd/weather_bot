@@ -15,7 +15,7 @@ import time
 
 from src.common.config import KST, Config
 from src.common.logsetup import setup
-from src.common.retention import sweep
+from src.common.retention import IMG_DIR, sweep
 from src.weekly import health, pipeline
 from src.weekly.pipeline import Post
 
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     if post is None:
         return 1
     if dry_run:
-        _save_dry_run(post, pathlib.Path(args.data_dir or cfg.data_dir) / cfg.img_dir, cfg.slack_channel_id)
+        _save_dry_run(post, pathlib.Path(args.data_dir or cfg.data_dir) / IMG_DIR, cfg.slack_channel_id)
         return 0
     if not args.no_wait:
         wait_until(cfg.post_at, dt.datetime.now(tz=KST))
@@ -79,7 +79,7 @@ def _parse_args(argv: list[str] | None) -> tuple[argparse.ArgumentParser, argpar
     parser.add_argument("--dry-run", action="store_true", help="슬랙에 보내지 않고 출력/저장만")
     parser.add_argument("--no-wait", action="store_true", help="POST_AT 대기 생략")
     parser.add_argument("--data-dir", default=None,
-                        help="dry-run 산출물 위치 (이미지는 그 아래 IMG_DIR, 기본 img/ 에 쌓인다). "
+                        help="dry-run 산출물 위치 (이미지는 그 아래 img/ 에 쌓인다). "
                              "실제 게시는 슬랙에만 올리므로 --dry-run 과 함께 써야 한다")
     parser.add_argument(
         "--week-offset", type=int, default=0,

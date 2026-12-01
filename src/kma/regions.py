@@ -1,4 +1,4 @@
-"""광역 구역(기상청 페이지의 stnId · regId)과 지역명 해석."""
+"""광역 구역(통보문 stnId · 중기예보 격자에서 읽을 도시)과 지역명 해석."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -9,36 +9,51 @@ class Region:
     key: str
     label: str
     notice_stn: str
-    mid_stn1: str
-    mid_stn2: str | None = None
-    mid_group: str | None = None  # 중기예보는 두 지역을 한 페이지에 묶기도 해 이 문자열이 든 행만 씀
+    # 중기예보 격자에서 값을 읽을 도시 (좌표는 season.places). 범위는 이 도시들의 최저~최고
+    cities: tuple[str, ...]
     aliases: tuple[str, ...] = ()
 
 
+SUDOGWON = ("서울", "인천", "수원", "파주", "이천", "평택")
+YEONGSEO = ("춘천", "원주")
+YEONGDONG = ("강릉", "속초")
+CHUNGNAM = ("대전", "세종", "홍성", "서산")
+CHUNGBUK = ("청주", "충주", "영동")
+JEONNAM = ("광주", "목포", "여수", "순천", "광양", "나주")
+JEONBUK = ("전주", "군산", "정읍", "남원", "고창", "무주")
+GYEONGNAM = ("부산", "울산", "창원", "진주", "거창", "통영")
+GYEONGBUK = ("대구", "안동", "포항", "경주", "울진", "울릉도")
+JEJU = ("제주", "서귀포")
+# 전국은 개편 전 중기예보 전국 표의 41곳 — 구역 페이지에만 있던 속초·서산은 뺌. 더위 지도도 이 도시들을 씀
+NATIONWIDE_CITIES = tuple(
+    c for c in (*SUDOGWON, *YEONGSEO, *YEONGDONG, *CHUNGNAM, *CHUNGBUK, *JEONNAM, *JEONBUK,
+                *GYEONGNAM, *GYEONGBUK, *JEJU)
+    if c not in ("속초", "서산"))
+
 REGIONS: tuple[Region, ...] = (
-    Region("전국", "전국", "108", "108", aliases=("전체", "대한민국", "all")),
-    Region("수도권", "서울·인천·경기", "109", "109",
+    Region("전국", "전국", "108", NATIONWIDE_CITIES, aliases=("전체", "대한민국", "all")),
+    Region("수도권", "서울·인천·경기", "109", SUDOGWON,
            aliases=("서울", "인천", "경기", "경기도", "서울경기", "수도권", "기호")),
-    # 중기예보는 강원을 영서/영동으로 나눠 줌 (표의 그룹명 그대로)
-    Region("강원", "강원", "105", "105",
+    # 중기예보는 강원을 영서/영동으로 나눠 줌
+    Region("강원", "강원", "105", YEONGSEO + YEONGDONG,
            aliases=("강원도", "관동", "춘천", "원주")),
-    Region("영서", "강원 영서", "105", "105", mid_group="강원도 영서",
+    Region("영서", "강원 영서", "105", YEONGSEO,
            aliases=("강원영서", "영서지방")),
-    Region("영동", "강원 영동", "105", "105", mid_group="강원도 영동",
+    Region("영동", "강원 영동", "105", YEONGDONG,
            aliases=("강원영동", "영동지방", "강릉", "속초", "동해안")),
-    Region("충남", "대전·세종·충남", "133", "133", "131", "대전",
+    Region("충남", "대전·세종·충남", "133", CHUNGNAM,
            aliases=("대전", "세종", "충청남도", "천안")),
-    Region("충북", "충북", "131", "133", "131", "충청북도",
+    Region("충북", "충북", "131", CHUNGBUK,
            aliases=("충청북도", "청주")),
-    Region("전남", "광주·전남", "156", "156", "146", "광주",
+    Region("전남", "광주·전남", "156", JEONNAM,
            aliases=("광주", "전라남도", "여수", "목포", "순천")),
-    Region("전북", "전북", "146", "156", "146", "전북",
+    Region("전북", "전북", "146", JEONBUK,
            aliases=("전라북도", "전주", "군산")),
-    Region("경남", "부산·울산·경남", "159", "159", "143", "부산",
+    Region("경남", "부산·울산·경남", "159", GYEONGNAM,
            aliases=("부산", "울산", "경상남도", "창원", "진주", "김해")),
-    Region("경북", "대구·경북", "143", "159", "143", "대구",
+    Region("경북", "대구·경북", "143", GYEONGBUK,
            aliases=("대구", "경상북도", "포항", "안동", "구미")),
-    Region("제주", "제주", "184", "184", aliases=("제주도", "서귀포")),
+    Region("제주", "제주", "184", JEJU, aliases=("제주도", "서귀포")),
 )
 
 

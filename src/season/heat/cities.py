@@ -1,9 +1,10 @@
-"""더위 지도의 도시 — 기상청 중기예보 기온 표의 41곳(전국 페이지 기준). 좌표는 places.
+"""더위 지도의 도시 — 중기예보 전국 41곳(kma.regions). 좌표는 places.
 
 라벨 방향은 먼저 해 볼 자리만 — 겹치면 지도가 다른 자리를 찾거나 라벨을 뺌(heat.map).
 """
 from __future__ import annotations
 
+from src.kma.regions import NATIONWIDE_CITIES
 from src.season.places import Spot, spot
 
 # 기본은 오른쪽(r). 점이 붙은 수도권·전라·경남에서 이웃을 피하는 쪽 — 모두 r 부터 찾으면 붙는 라벨이 한 곳 줆
@@ -13,9 +14,4 @@ SIDE: dict[str, str] = {
     "창원": "t", "진주": "l", "거창": "l", "대구": "l", "제주": "t", "울릉도": "l",
 }
 
-NAMES = ("서울", "인천", "수원", "파주", "이천", "평택", "춘천", "원주", "강릉", "대전", "세종", "홍성",
-         "청주", "충주", "영동", "광주", "목포", "여수", "순천", "광양", "나주", "전주", "군산", "정읍",
-         "남원", "고창", "무주", "부산", "울산", "창원", "진주", "거창", "통영", "대구", "안동", "포항",
-         "경주", "울진", "울릉도", "제주", "서귀포")
-
-SPOTS: dict[str, Spot] = {name: spot(name, SIDE.get(name, "r")) for name in NAMES}
+SPOTS: dict[str, Spot] = {name: spot(name, SIDE.get(name, "r")) for name in NATIONWIDE_CITIES}

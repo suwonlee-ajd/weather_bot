@@ -2499,34 +2499,159 @@ def test_monsoon_weekly() -> None:
     print("[ok] 장마 — 예보관 서술 인용 + 비 오는 날, 정체전선만이면 «정체전선», 언급 없으면 해당 없음")
 
 
-MID_TEMP_HTML = """<table><caption>최대 10일 후 까지의 육상예보 최저/최고기온(℃)</caption>
-<thead><tr><th colspan="2">지역</th><th>23일 (금)</th><th>24일 (토)</th><th>기온범위</th></tr></thead><tbody>
-<tr><td rowspan="2">서울 인천 경기도</td><td>서울</td><td>25 / 34</td><td>26 / 35</td><td>그래프</td></tr>
-<tr><td>인천</td><td>24 / 31</td><td>25 / 32</td><td>그래프</td></tr>
-<tr><td rowspan="1">강원도 영동</td><td>강릉</td><td>27 / 36</td><td>28 / 37</td><td>그래프</td></tr>
-</tbody></table>"""
-
-
 def test_heat_city_parse() -> None:
-    """중기예보 도시 표 — 전국 범위는 그대로, 도시별 값도 남김(구역 행만). 범위 밖 값이 든 도시는 그 도시만 뺌."""
-    from bs4 import BeautifulSoup
+    """중기예보 격자 — 도시 칸 값으로 전국 범위와 도시별 값, 하늘상태는 낮 칸 다수결에 강수형태(보통 이상)."""
+    import numpy as np
 
     from src.kma import mid_term
-    from src.kma.regions import NATIONWIDE, find_region
+    from src.kma.grid import nearest_cells
     from src.weekly.forecast import _day
 
-    tbl = BeautifulSoup(MID_TEMP_HTML, "lxml").select_one("table")
+    nan = float("nan")
+    # 3x3 격자(약 5km 간격), 0행이 남쪽. 바다 칸(NaN)에 걸린 도시는 값 있는 이웃 칸으로 붙음
+    lat = np.array([[33.0] * 3, [33.05] * 3, [33.1] * 3])
+    lon = np.array([[126.0, 126.05, 126.1]] * 3)
+    tmx = np.array([[nan, 30, 31], [33, 34, 35], [36, 37, nan]])
+    tmn = tmx - 10
+    cells = nearest_cells(lat, lon, ~np.isnan(tmx), {"서울": (33.1, 126.0), "울릉도": (33.1, 126.1),
+                                                      "부산": (33.05, 126.1), "먼곳": (45.0, 140.0)})
+    assert cells == {"서울": (2, 0), "울릉도": (2, 1), "부산": (1, 2)}, cells     # 바다 칸 피함, 먼 점은 뺌
     fri, sat = dt.date(2027, 7, 23), dt.date(2027, 7, 24)
-    days = mid_term._temperatures(tbl, SUMMER_WEEK, NATIONWIDE)
-    assert (days[fri].tmin_lo, days[fri].tmin_hi, days[fri].tmax_lo, days[fri].tmax_hi) == (24, 27, 31, 36)
-    assert days[fri].cities == {"서울": (25, 34), "인천": (24, 31), "강릉": (27, 36)}, days[fri].cities
-    assert days[sat].cities["강릉"] == (28, 37) and days[sat].source == "중기예보"
-    yeongdong = mid_term._temperatures(tbl, SUMMER_WEEK, find_region("영동"))
-    assert yeongdong[fri].cities == {"강릉": (27, 36)} and yeongdong[fri].tmax_lo == 36
+    days = mid_term._temperatures([fri, sat], [tmn, tmn + 1], [tmx, tmx + 1], cells)
+    assert (days[fri].tmin_lo, days[fri].tmin_hi, days[fri].tmax_lo, days[fri].tmax_hi) == (25, 27, 35, 37)
+    assert days[fri].cities == {"서울": (26, 36), "울릉도": (27, 37), "부산": (25, 35)}, days[fri].cities
+    assert days[sat].cities["서울"] == (27, 37) and days[sat].source == "중기예보" and days[sat].pop is None
+
+    def grid(v: float) -> np.ndarray:
+        return np.full((3, 3), v)
+    # 흐림 두 칸·맑음 한 칸, 강수가능성 '보통'(2) 칸의 강수형태 비(1) → «흐림, 비». '조금'(1) 은 강수형태를 안 붙임
+    assert mid_term._day_sky([grid(4), grid(4), grid(1)], [grid(2), grid(0), grid(0)],
+                             [grid(1), None, None], cells) == "흐림, 비"
+    assert mid_term._day_sky([grid(3)], [grid(1)], [grid(3)], cells) == "구름많음"
+    assert mid_term._day_sky([grid(nan)], [grid(0)], [None], cells) is None
+
+    # 발표 시각 후보 — 18시(KST) 발표분은 UTC 09시 파일. 월 07:50 KST 면 일요일 것부터
+    mon = dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST)
+    assert [f"{b:%Y%m%d%H%M}" for b in mid_term._base_times(mon)] == ["202611290900", "202611280900", "202611270900"]
+    assert f"{mid_term._base_times(mon.replace(hour=19))[0]:%Y%m%d%H%M}" == "202611300900"
+
     raw = ScrapedDay(fri, 24, 27, 31, 36, source="중기예보", cities={"서울": (25, 34), "깨짐": (25, 99)})
     assert _day(fri, raw, []).cities == {"서울": (25, 34)}
     assert ScrapedDay(fri).cities == {} and DayForecast(fri).cities == {}     # 통보문 날은 비어 있음
-    print("[ok] 더위 도시값 — 중기예보 도시 표를 범위와 함께 도시별로, 구역 행만, 이상한 도시만 뺌")
+    print("[ok] 중기예보 격자 — 도시 칸 값과 범위, 바다 칸 피함, 하늘상태·강수형태, 발표 시각, 이상한 도시만 뺌")
+
+
+def test_mid_grid_robust() -> None:
+    """격자가 예상과 달라도 — NaN 강수형태는 건너뛰고, 없는 조각은 fill_value, 모양이 다르면 ScrapeError."""
+    import numpy as np
+
+    from src.common import cache
+    from src.kma import grid, mid_term
+    from src.kma.page import ScrapeError
+
+    nan = float("nan")
+    cells = {"서울": (0, 0)}
+    one = np.full((1, 1), 4.0)
+    # 강수가능성은 보통 이상인데 강수형태가 NaN — 예외 없이 하늘상태만
+    assert mid_term._day_sky([one], [np.full((1, 1), 3.0)], [np.full((1, 1), nan)], cells) == "흐림"
+
+    info = {"shape": [2, 2, 2], "chunks": [1, 2, 2], "dtype": "<f4", "fill_value": "NaN",
+            "compressor": None, "dimension_separator": "."}
+    store = grid.GridStore("https://x/s.zarr", {"PTY/.zarray": info,
+                                                "SKY/.zarray": dict(info, chunks=[2, 2, 2])})
+    real_get = grid._get
+    cache.clear()
+    try:
+        grid._get = lambda url, **kw: None          # 모두 404 — 올리지 않은 빈 조각
+        assert np.isnan(store.read("PTY", 1)).all() and store.read("PTY", 1).shape == (2, 2)
+        try:
+            store.read("SKY", 1)                    # 시간 축이 여러 칸씩 묶임 — 조각 번호 ≠ 시간 번호
+            raise AssertionError("묶인 시간 축을 읽었음")
+        except ValueError:
+            pass
+
+        def broken(now):
+            raise KeyError("RPOS/.zarray")
+        real_open, mid_term._open = mid_term._open, broken
+        try:
+            mid_term.fetch_mid_term(dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST))
+            raise AssertionError("격자 오류가 그대로 새어 나감")
+        except ScrapeError as exc:
+            assert "KeyError" in str(exc)
+        finally:
+            mid_term._open = real_open
+    finally:
+        grid._get = real_get
+        cache.clear()
+    print("[ok] 중기예보 격자 이상 — NaN 강수형태, 빈 조각, 묶인 시간 축, 모양 오류는 ScrapeError")
+
+
+def test_grid_allowlist() -> None:
+    """격자 압축 방식·자료형 허용 목록 — pickle 등은 받기 전에 거절, 허용된 방식은 그대로 풂."""
+    import numcodecs
+    import numpy as np
+
+    from src.common import cache
+    from src.kma import grid, mid_term
+
+    data = np.arange(4, dtype="<f4").reshape(1, 2, 2)
+    base = {"shape": [1, 2, 2], "chunks": [1, 2, 2], "dtype": "<f4", "fill_value": "NaN",
+            "filters": None, "dimension_separator": "."}
+
+    class Resp:
+        def __init__(self, content: bytes):
+            self.content = content
+
+    fetched: list[str] = []
+    payload = {"value": b""}
+
+    def fake_get(url, **kw):
+        fetched.append(url)
+        return Resp(payload["value"])
+
+    real_get = grid._get
+    grid._get = fake_get
+    cache.clear()
+    try:
+        # 바이트만 내놓는 방식은 그대로 풂
+        for codec in (None, {"id": "zstd", "level": 1}, {"id": "zlib", "level": 1},
+                      {"id": "blosc", "cname": "zstd", "clevel": 3, "shuffle": 2, "blocksize": 0}):
+            payload["value"] = numcodecs.get_codec(codec).encode(data) if codec else data.tobytes()
+            store = grid.GridStore(f"https://x/{codec and codec['id']}.zarr", {"V/.zarray": dict(base, compressor=codec)})
+            assert np.array_equal(store.read("V", 0), data[0]), codec
+
+        # 객체를 되살리는 방식·글자/객체 자료형·필터는 받기 전에 거절
+        bad = [dict(base, compressor={"id": "pickle"}), dict(base, compressor={"id": "json2"}),
+               dict(base, compressor=None, dtype="|O"), dict(base, compressor=None, dtype="<U4"),
+               dict(base, compressor=None, dtype="이상한값"),
+               dict(base, compressor=None, filters=[{"id": "pickle"}])]
+        fetched.clear()
+        for i, info in enumerate(bad):
+            store = grid.GridStore(f"https://x/bad{i}.zarr", {"V/.zarray": info})
+            try:
+                store.read("V", 0)
+                raise AssertionError(f"허용 목록 밖을 읽었음: {info}")
+            except ValueError:
+                pass
+        assert fetched == [], fetched                  # 거절은 받기 전에
+        assert ValueError in mid_term.GRID_ERRORS      # 중기예보에서는 ScrapeError 로 — 통보문 구간은 살림
+    finally:
+        grid._get = real_get
+        cache.clear()
+    print("[ok] 격자 허용 목록 — blosc·zstd·zlib 는 풀고, pickle·json2·객체/글자 자료형·필터는 받기 전에 거절")
+
+
+def test_region_cities() -> None:
+    """구역마다 중기예보 도시가 있고 좌표가 모두 있음 — 없으면 그 구역 질문이 통째로 실패함."""
+    from src.kma.regions import NATIONWIDE, REGIONS
+    from src.season.places import LAT_LON
+
+    assert len(NATIONWIDE.cities) == 41
+    for region in REGIONS:
+        assert region.cities, region.key
+        missing = [c for c in region.cities if c not in LAT_LON]
+        assert not missing, (region.key, missing)
+    print("[ok] 구역 도시 — 모든 구역에 좌표 있는 도시")
 
 
 def heat_week(cities: dict[str, tuple[float, float]]) -> list[DayForecast]:
@@ -2881,6 +3006,9 @@ if __name__ == "__main__":
     test_heat_weekly()
     test_monsoon_weekly()
     test_heat_city_parse()
+    test_mid_grid_robust()
+    test_grid_allowlist()
+    test_region_cities()
     test_heat_map()
     test_typhoon_parse()
     test_typhoon_weekly()

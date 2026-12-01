@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from typing import Literal, overload
 
 import requests
 from bs4 import BeautifulSoup
@@ -24,9 +25,6 @@ DOM_RE = re.compile(r"(\d{1,2})\s*일")
 
 
 ISSUED_RE = re.compile(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일.*?(\d{1,2}):(\d{2})")
-
-
-POP_RE = re.compile(r"(\d{1,3})\s*%")
 
 
 class ScrapeError(RuntimeError):
@@ -72,20 +70,38 @@ class Scrape:
         return "\n\n".join(blocks)
 
 
-def _get_soup(url: str, timeout: float = 25.0) -> BeautifulSoup:
-    # 기상청 장애와 파서 고장을 로그로 가르려 크기를 남김 — 200 인데 4KB 면 페이지 구조 변경임
+@overload
+def _get(url: str, *, timeout: float = ..., session: requests.Session | None = ...,
+         missing_ok: Literal[False] = ...) -> requests.Response: ...
+@overload
+def _get(url: str, *, timeout: float = ..., session: requests.Session | None = ...,
+         missing_ok: bool) -> requests.Response | None: ...
+def _get(url: str, *, timeout: float = 25.0, session: requests.Session | None = None,
+         missing_ok: bool = False) -> requests.Response | None:
+    """받기와 로그 — 기상청 장애와 파서 고장을 로그로 가르려 크기를 남김 (200 인데 4KB 면 페이지 구조 변경).
+
+    missing_ok 면 404 는 경고 없이 None — 아직 안 올라온 자료를 찾아볼 때.
+    """
     started = time.monotonic()
     try:
-        resp = requests.get(url, headers={"User-Agent": UA}, timeout=timeout)
+        resp = (session or requests).get(url, headers={"User-Agent": UA}, timeout=timeout)
     except requests.RequestException as exc:
         log.warning("요청 실패 url=%s %.1fs %s: %s",
                     url, time.monotonic() - started, type(exc).__name__, exc)
         raise
     took = time.monotonic() - started
+    if missing_ok and resp.status_code == 404:
+        log.debug("자료 없음 url=%s %.1fs", url, took)
+        return None
     if resp.status_code >= 400:
         log.warning("요청 실패 url=%s status=%d %dB %.1fs", url, resp.status_code, len(resp.content), took)
         resp.raise_for_status()
     log.debug("요청 성공 url=%s status=%d %dB %.1fs", url, resp.status_code, len(resp.content), took)
+    return resp
+
+
+def _get_soup(url: str, timeout: float = 25.0) -> BeautifulSoup:
+    resp = _get(url, timeout=timeout)
     resp.encoding = resp.apparent_encoding or "utf-8"
     return BeautifulSoup(resp.text, "lxml")
 

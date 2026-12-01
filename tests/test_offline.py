@@ -770,7 +770,7 @@ def test_writer_backend() -> None:
 
 def test_mention_delivery() -> None:
     """멘션 답 보내기 — 바로 답, 느리면 로딩 메시지를 결과로 교체, 지도는 글과 함께, 실패하면 글로."""
-    import time
+    import threading
 
     import src.mention.bot as bot
     from src.mention.reply import Reply
@@ -778,9 +778,11 @@ def test_mention_delivery() -> None:
     class FakeClient:
         def __init__(self, upload_fails=False):
             self.calls, self.upload_fails = [], upload_fails
+            self.loading_posted = threading.Event()
 
         def chat_postMessage(self, **kw):
             self.calls.append(("post", kw["text"]))
+            self.loading_posted.set()
             return {"ts": "L1"}
 
         def chat_update(self, **kw):
@@ -797,10 +799,13 @@ def test_mention_delivery() -> None:
 
     def run(reply, *, slow=False, upload_fails=False):
         client, said = FakeClient(upload_fails), []
+        # 느린 답은 로딩 메시지가 올라간 뒤에 끝나고, 빠른 답은 로딩 시각이 오기 전에 끝남 —
+        # 시간 간격(sleep)에 기대면 오류 기록이 느린 서버에서 빠른 답에도 로딩 메시지가 끼어듦
+        bot.SLOW_REPLY_SEC = 0 if slow else 60
 
         def fake_answer(text):
             if slow:
-                time.sleep(0.15)
+                assert client.loading_posted.wait(5), "로딩 메시지가 올라가지 않음"
             if isinstance(reply, Exception):
                 raise reply
             return reply
@@ -811,7 +816,6 @@ def test_mention_delivery() -> None:
         return client.calls, said
 
     orig = (bot.answer, bot.SLOW_REPLY_SEC)
-    bot.SLOW_REPLY_SEC = 0.05
     try:
         assert run(Reply("맑음")) == ([], ["맑음"])
         calls, said = run(Reply("맑음"), slow=True)
@@ -1801,7 +1805,7 @@ def fake_attachment(slug: str):
 def weekly_cfg():
     from types import SimpleNamespace
 
-    return SimpleNamespace(card_scale=2, card_keep_days=14, chart_keep_days=30, chart_product="surf")
+    return SimpleNamespace()
 
 
 def weekly_ctx(start: dt.date, today: dt.date | None = None, *, can_render: bool = True, days=None,

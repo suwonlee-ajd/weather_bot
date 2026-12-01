@@ -15,6 +15,8 @@ from src.weekly.forecast import Section, WeekForecast
 
 log = logging.getLogger(__name__)
 
+GEMINI_TIMEOUT_SEC = 90
+
 SYSTEM = """\
 너는 사내 슬랙 채널에 매주 월요일 아침 '이번 주 날씨'를 올리는 사람이다.
 기상청 예보 통보문·중기예보 원문과 요일별 수치를 받아, 카드 이미지 문구와 슬랙 본문을 쓴다.
@@ -130,7 +132,7 @@ def _write_claude(week: WeekForecast, prompt: str, model: str) -> Written:
         max_tokens=8000,
         system=SYSTEM,
         thinking={"type": "adaptive"},
-        output_config={"effort": os.environ.get("ANTHROPIC_EFFORT", "low")},
+        output_config={"effort": "low"},
         # 안전 분류기 거절 대비
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
@@ -162,8 +164,7 @@ def write(week: WeekForecast, cfg=None) -> Written:
             log.info("GEMINI_API_KEY 미설정 - 규칙 기반 문구를 사용합니다.")
             return fallback(week)
         model = getattr(cfg, "gemini_model", "") or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
-        timeout = int(getattr(cfg, "writer_timeout_sec", 0) or os.environ.get("WRITER_TIMEOUT_SEC", "90"))
-        runner = lambda: _write_gemini(week, prompt, model, timeout)  # noqa: E731
+        runner = lambda: _write_gemini(week, prompt, model, GEMINI_TIMEOUT_SEC)  # noqa: E731
 
     try:
         written = runner()

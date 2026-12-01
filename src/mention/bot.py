@@ -24,7 +24,6 @@ from src.mention.texts import _SELF
 
 log = logging.getLogger("weather-mention")
 
-LOADING_EMOJI = os.environ.get("LOADING_EMOJI", "")
 LOADING_FALLBACK = ":hourglass_flowing_sand:"
 LOADING_PREFERRED = (":loading:", ":loading2:", ":bearloading:")
 
@@ -35,8 +34,6 @@ SLOW_REPLY_SEC = 2.0
 
 def resolve_loading_emoji(client) -> str:
     """워크스페이스에 있는 로딩 이모지, 없으면 표준 이모지 — 없는 코드는 `:loading:` 글자로 보임."""
-    if LOADING_EMOJI:
-        return LOADING_EMOJI
     try:
         available = client.emoji_list()["emoji"]
     except Exception:

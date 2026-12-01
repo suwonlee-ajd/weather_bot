@@ -20,16 +20,13 @@ if (_VENV / "bin" / "python").exists() and Path(sys.prefix).resolve() != _VENV.r
 sys.path.insert(0, str(ROOT))
 
 from src.common.logsetup import RETENTION_DAYS, log_dir, setup  # noqa: E402
-from src.common.retention import prune_empty_dirs, sweep  # noqa: E402
-
-
-def _int_env(key: str, default: int) -> int:
-    raw = os.environ.get(key, "")
-    try:
-        return int(raw) if raw.strip() else default
-    except ValueError:
-        print(f"  경고: {key}={raw!r} 를 숫자로 읽을 수 없어 기본값 {default} 을 씁니다")
-        return default
+from src.common.retention import (  # noqa: E402
+    CARD_KEEP_DAYS,
+    CHART_KEEP_DAYS,
+    IMG_DIR,
+    prune_empty_dirs,
+    sweep,
+)
 
 
 def human(size: float) -> str:
@@ -58,21 +55,20 @@ def main(argv: list[str] | None = None) -> int:
         data_root = ROOT / data_root
 
     # 우리가 만든 파일만 패턴으로 좁힘 — 같은 디렉터리라도 카드·일기도는 보존 기간이 다름
-    chart_product = os.environ.get("CHART_PRODUCT") or "surf"
-    img_root = data_root / (os.environ.get("IMG_DIR") or "img")
+    img_root = data_root / IMG_DIR
     data_targets = [
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "weekly-weather-*.png"),
-        (img_root, _int_env("CHART_KEEP_DAYS", 30), False, f"{chart_product}_*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "weekly-weather-*.png"),
+        (img_root, CHART_KEEP_DAYS, False, "surf_*.png"),   # src/kma/chart.py PRODUCT 와 같게
         # 철 소식 지도는 카드처럼 언제든 다시 만들 수 있음. 패턴은 지도 모듈 INFO.slug 와 같게 — 철 소식 코드를
         # 불러오지 않음(정리 타이머가 그쪽 고장에 같이 멈추지 않게)
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "foliage-*.png"),
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "snow-*.png"),
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "blossom-*.png"),
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "typhoon-*.png"),
-        (img_root, _int_env("CARD_KEEP_DAYS", 14), False, "heat-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "foliage-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "snow-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "blossom-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "typhoon-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "heat-*.png"),
     ]
     # *.log* — loguru 가 남기는 .log 와 압축된 .log.gz 를 함께 잡음
-    log_target = (log_dir(), _int_env("LOG_KEEP_DAYS", RETENTION_DAYS), True, "*.log*")
+    log_target = (log_dir(), RETENTION_DAYS, True, "*.log*")
 
     if args.days is not None:
         data_targets = [(p, args.days, r, pat) for p, _, r, pat in data_targets]

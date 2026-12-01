@@ -141,7 +141,7 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
   ├─ 헬스체크 (health) ─── 슬랙(실패하면 끝냄) · 기상청 접속 · Chromium(없으면 카드·지도 없이)
   ├─ 영역 동시 실행 (pipeline · 다 합쳐 5분 한도, 날씨만 필수)
   │   ├─ 1 날씨 ── 기상청 예보 통보문 ─ 전국 아침·낮 기온 범위 + 총괄예보관 서술 (오늘~3일 뒤, 오전 발표 기준)
-  │   │           + 기상청 중기예보 ─ 기상전망 + 도시별 기온 + 하늘상태·강수확률 (4~10일 뒤)
+  │   │           + 기상청 중기예보 ─ 구역 기상전망 + 분포도 격자의 도시별 기온·하늘상태 (4~9일 뒤, 전날 18시 발표)
   │   │           → 7일 조립 → (선택) 모델 → 카드 문구 + 본문
   │   ├─ 카드 ──── 1번의 예보·문구로 그린 PNG
   │   ├─ 2 일기도 ─ 날씨누리 저장소의 지상일기도 PNG
@@ -203,7 +203,8 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
 src/common/     설정(config) · 로그(logsetup) · 캐시(메모리 cache · 디스크 store) · 산출물 보존(retention)
                 · 날짜·기온 표기(text) · HTML → PNG(browser)
 src/kma/        기상청 수집 — 받기·공통 파싱(page) · 광역 구역(regions) · 통보문(notice) · 중기예보(mid_term)
-                · 합치기(scrape) · 동네예보(dong_zone · dong_forecast) · 1개월 전망(outlook) · 일기도(chart)
+                · 분포도 격자 읽기(grid) · 합치기(scrape) · 동네예보(dong_zone · dong_forecast)
+                · 1개월 전망(outlook) · 일기도(chart)
 src/season/     철 소식 자료 — 주제마다 자료(data) · 문장(text) · 지도(map)
                 · 단풍(foliage/ + 명산 mountains) · 첫눈(snow/ + 관측 지점 stations) · 벚꽃(blossom/ + 도시 spots)
                 · 장마(monsoon/ data · text, 지도 없음) · 더위(heat/ + 도시 cities) — 둘 다 그 주 예보에서 읽음
@@ -247,6 +248,8 @@ uv run ruff check src tests bin
   2026년 웨더아이 표로 지난 철의 몇 주를 그려 보기만 함. 2027년 3월 첫 게시(웨더아이 예상 발표 2월 하순 뒤) 때
   라벨 겹침과 표를 봄.
 - **더위 지도를 실제 여름에 확인함.** 도시 41곳의 라벨 자리(`src/season/heat/cities.py`)는 가짜 7월 주로만 그려 봄.
+- **중기예보 격자를 겨울·여름에 다시 확인함.** 2026-11 개편 뒤 격자(Zarr)로 읽음 — 12월 초 비 오는 주로만 맞춰 봄.
+  눈 오는 주의 강수형태(`PTY` 눈·비/눈)와 더위 지도의 여름 낮 최고가 기상청 서술과 맞는지 봄(`src/kma/mid_term.py`).
 - **태풍 경로표를 실제 태풍으로 확인함.** 경로표 한글의 인코딩(UTF-8 이 아니면 CP949)과 지도는 2019년 우딥 경로표와
   가상의 태풍으로만 봄 — 진행 중인 태풍이 생기면 `src/season/typhoon/data.py` 의 읽기와 지도를 봄.
 

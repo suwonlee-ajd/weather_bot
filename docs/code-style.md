@@ -2,7 +2,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 0.6.1 |
+| 문서 버전 | 0.7.0 |
 | 최종 수정 | 2026-12-01 |
 
 `.claude/` 가 gitignore 라 저장소에 커밋되는 유일한 코드 스타일 문서임. 봇이 내보내는 문장의 문체는
@@ -27,7 +27,7 @@
 | HTTP | `requests` |
 | 로깅 | 표준 `logging` 으로 찍고 `common/logsetup.setup()` 이 loguru 로 모음. `print` 는 CLI 출력(조회 · dry-run · 정리)에만 |
 | 경로 | `pathlib.Path` — `os.path` 금지 |
-| 예외 | bare `except:` 금지. `except Exception` 은 경계(멘션 처리 · 날씨 답의 철 소식 한 줄(`mention/*/note`) · 문구 모델 · 주간 영역(`weekly/pipeline._weather` · `_build`) · 헬스체크 · 카드·지도 그리기(`weekly/sections.Context.image` · `mention/reply.with_map`) · 로그 열기 · PDF 읽기)에서만, 로그를 남기고 대체 경로로. 삼키지 않고 다시 올리거나 Future 로 넘기는 곳(`common/cache` · `weekly/pipeline._spawn`)은 이 규칙 밖 |
+| 예외 | bare `except:` 금지. `except Exception` 은 경계(멘션 처리 · 날씨 답의 철 소식 한 줄(`mention/*/note`) · 문구 모델 · 주간 영역(`weekly/pipeline._weather` · `_build`) · 헬스체크 · 실패 알림 전송(`common/alert.main`) · 카드·지도 그리기(`weekly/sections.Context.image` · `mention/reply.with_map`) · 로그 열기 · PDF 읽기)에서만, 로그를 남기고 대체 경로로. 삼키지 않고 다시 올리거나 Future 로 넘기는 곳(`common/cache` · `weekly/pipeline._spawn`)은 이 규칙 밖 |
 | 타입 힌트 | 인자 · 반환값 필수. `Any` 최소화 |
 | 네이밍 | snake_case (함수 · 변수) · PascalCase (클래스) · UPPER_SNAKE_CASE (상수) · 모듈 밖에서 안 쓰면 `_` 접두 |
 
@@ -51,7 +51,7 @@
 
 | 패키지 | 내용 | 가져다 쓰는 곳 |
 | --- | --- | --- |
-| `common/` | 설정 · 로그 · 캐시(메모리 · 디스크) · 보존 · 표기 · HTML → PNG | 어디서나 |
+| `common/` | 설정 · 로그 · 캐시(메모리 · 디스크) · 보존 · 표기 · HTML → PNG · 실패 알림 | 어디서나 |
 | `kma/` | 기상청 수집 (광역 · 동네 · 전망 · 일기도) | `common` |
 | `season/` | 단풍 · 첫눈 · 벚꽃 · 장마 · 더위 · 태풍 자료와 문장 · 지도 | `common` |
 | `advice/` | 수치에서 생활 조언 | (없음) |
@@ -60,7 +60,7 @@
 | `query/` | 조회 CLI (게시 없이 결과만) | `common` · `kma` · `season` |
 
 - `weekly` 와 `mention` 은 서로 가져다 쓰지 않음. 둘 다 쓰는 것은 `common` 이나 자료 패키지로 내림
-- 진입점: `python -m src.weekly` (주간 게시) · `python -m src.mention` (멘션 봇) · `python -m src.query` (조회) · `bin/cleanup.py` (정리)
+- 진입점: `python -m src.weekly` (주간 게시) · `python -m src.mention` (멘션 봇) · `python -m src.query` (조회) · `bin/cleanup.py` (정리) · `python -m src.common.alert` (실패 알림, systemd `OnFailure=` 가 부름)
 - 공유 이름은 정의된 모듈에서 바로 가져옴 — 다른 모듈을 거쳐 다시 내보내지 않음
 
 ### 크기

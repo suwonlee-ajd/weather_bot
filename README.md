@@ -13,6 +13,8 @@
 - **태풍이 있으면 알림.** 예보관 서술에 태풍이 나오고 기상청 태풍정보에 진행 중인 태풍이 있을 때만 이름 ·
   현재 위치 · 중심기압 · 최대풍속, 그 주 안의 예상 위치, 예보관 서술의 태풍 줄을 싣고, 받은 경로로 예상 경로 지도를
   그려 붙임. 예보관이 말하지 않는 먼 태풍은 싣지 않음.
+- **실패하면 알림.** 주간 게시·정리가 실패하거나 멘션 봇이 거듭 죽으면 그 회차 로그를 `SLACK_ALERT_CHANNEL` 로 보냄
+  (systemd 로 돌 때).
 
 ## 미리 보기
 
@@ -148,6 +150,7 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
   │   └─ 6 첫눈 ── 기상자료개방포털 계절관측 + 1번 예보의 눈 ─ 문단 + 지도
   ├─ 종합 ─────────────── 본문 → 철 소식·태풍 문단 → 출처 줄, 첨부는 영역 순서
   └─ POST_AT 까지 대기 → files.uploadV2 (본문 + 이미지를 한 메시지로, 이미지가 없으면 chat.postMessage)
+실패하면(종료 코드 ≠ 0 · 시간 초과) ── systemd OnFailure= → weather-alert@ → SLACK_ALERT_CHANNEL
 ```
 
 철 소식·태풍은 기간을 정해 두지 않음 — 영역마다 그날의 자료를 보고 다룰 때가 아니면 스스로 빠짐.
@@ -168,6 +171,10 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
 - **일기도는 페이지를 렌더링하지 않고 PNG 를 직접 받음.** 없는 시각을 요청하면 404 가 아니라
   HTTP 200 + HTML 오류 페이지가 오므로 PNG 매직바이트로 검증하고, 12시간씩 거슬러 올라감.
   기상청은 이틀치만 보관해서 링크 대신 파일을 올림.
+- **실패는 알림 채널로.** 주간 게시·정리 유닛이 실패하거나 멘션 봇이 10분에 5번 죽으면 systemd 가
+  `weather-alert@.service`(`src/common/alert.py`)를 불러 그 회차 로그(오류 줄 · 마지막 트레이스백)를
+  `SLACK_ALERT_CHANNEL` 로 보냄. 멘션 봇은 시작할 때 슬랙에 닿지 않으면 죽지 않고 기다림 — 장애·부팅 직후로
+  재시작 한도를 쓰지 않게.
 - **멘션 봇은 Socket Mode.** 인바운드 포트·도메인·TLS·리버스 프록시가 필요 없음.
   광역 예보는 1시간 캐시함 — 기상청은 하루 네 번만 갱신함. 시도·동 동네예보는
   멘션마다 새로 받음.
@@ -197,7 +204,7 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
 
 ```
 src/common/     설정(config) · 로그(logsetup) · 캐시(메모리 cache · 디스크 store) · 산출물 보존(retention)
-                · 날짜·기온 표기(text) · HTML → PNG(browser)
+                · 날짜·기온 표기(text) · HTML → PNG(browser) · 실패 알림(alert)
 src/kma/        기상청 수집 — 받기·공통 파싱(page) · 광역 구역(regions) · 통보문(notice) · 중기예보(mid_term)
                 · 분포도 격자 읽기(grid) · 합치기(scrape) · 동네예보(dong_zone · dong_forecast)
                 · 1개월 전망(outlook) · 일기도(chart)
@@ -218,7 +225,7 @@ src/mention/    멘션 봇 — 슬랙 연결(bot) · 답 고르기(answer) · �
                 · 첫눈 답(snow/ reply · note) — reply 는 단독 답, note 는 날씨 답 끝의 한 줄
 src/query/      조회 CLI (게시 없이 결과만) — 날씨·인자(week) · 단풍·첫눈(season)
 bin/            멘션 봇·타이머 켜고 끄기(start.sh · stop.sh) · data/ · logs/ 정리(cleanup.py, --dry-run 먼저)
-deploy/         systemd 유닛 · 실행 스크립트 · 배포 가이드
+deploy/         systemd 유닛(실패 알림 weather-alert@ 포함) · 실행 스크립트 · 배포 가이드
 docs/           예보 자료 구조 · 로그 · 문체 기준 · 코드 스타일
 tests/          토큰 없이 도는 검증(test_offline.py) · 슬랙·기상청·Chromium 점검(check_credentials.py)
 ```

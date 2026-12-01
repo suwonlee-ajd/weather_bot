@@ -258,7 +258,7 @@ bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 �
 cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
 ```
 
-> **채널 이름·실패 알림이 들어간 버전으로 올릴 때:** `.env` 의 `SLACK_CHANNEL_ID` 를 `SLACK_WEEKLY_CHANNEL` 로
+> **0.7.0 으로 올릴 때(채널 이름·실패 알림):** `.env` 의 `SLACK_CHANNEL_ID` 를 `SLACK_WEEKLY_CHANNEL` 로
 > 바꾸고(옛 이름도 당분간 읽지만 경고를 남김) `SLACK_ALERT_CHANNEL=C…` 를 추가함. 유닛 파일도 위처럼 다시 복사함.
 
 > root 가 있는 서버라면 `sudo -u weather git pull` · `sudo systemctl restart` 로 읽음.

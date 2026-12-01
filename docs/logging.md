@@ -10,6 +10,7 @@ logs/2026/2026.09/weather-mention.2026-09-12.log         ← INFO 이상 전부
 logs/2026/2026.09/weather-mention.error.2026-09-12.log   ← WARNING 이상만
 logs/2026/2026.09/weekly-weather.2026-09-12.log          ← 월요일 정기 게시
 logs/2026/2026.09/cleanup.2026-09-12.log                 ← 매일 04:00 정리
+logs/2026/2026.09/weather-alert.2026-09-12.log           ← 실패 알림을 보낸 기록
      └연┘ └─연.월─┘ └────앱 이름────┘ └──날짜──┘
 ```
 
@@ -19,7 +20,7 @@ logs/2026/2026.09/cleanup.2026-09-12.log                 ← 매일 04:00 정리
 | `*.{날짜}.log` | INFO 이상 전부. 오류 앞뒤 맥락이 필요할 때 |
 | `*.{날짜}.log.gz` | 멘션 봇의 지난 날짜 파일. 자정 회전 때 압축됨 — `zcat`·`zgrep` 으로 봄 |
 | `logs/weather-mention.console.log` | 유닛 없이 `bin/start.sh` 로 띄운 멘션 봇의 콘솔. 파이썬이 **뜨기 전에** 죽은 경우(venv 경로, `.env` 누락)를 봄. 띄울 때마다 비움 |
-| journal | systemd 로 돌면 콘솔 출력이 여기로 감. `journalctl --user -u weather-mention -n 50` (root 서버는 `sudo journalctl -u weather-mention -n 50`). 주간 게시·정리는 `-u weather-weekly` · `-u weather-cleanup` |
+| journal | systemd 로 돌면 콘솔 출력이 여기로 감. `journalctl --user -u weather-mention -n 50` (root 서버는 `sudo journalctl -u weather-mention -n 50`). 주간 게시·정리는 `-u weather-weekly` · `-u weather-cleanup`, 실패 알림은 `-u 'weather-alert@*'` |
 
 ```bash
 D=logs/$(date +%Y)/$(date +%Y.%m)
@@ -31,12 +32,15 @@ tail -50 "$D"/weather-mention.error.$(date +%F).log
 
 **회전·보관** — 자정을 넘겨 떠 있는 멘션 봇만 loguru 가 회전시킴. 그때 지난
 파일을 `gz` 로 압축하고 90일 지난 것을 지움. 한 번 돌고 끝나는 주간 게시·정리
-(`weekly-weather.*`·`cleanup.*`)는 회전이 일어나지 않아 `.log` 그대로 남고, 90일 뒤
+(`weekly-weather.*`·`cleanup.*`·`weather-alert.*`)는 회전이 일어나지 않아 `.log` 그대로 남고, 90일 뒤
 `bin/cleanup.py`(매일 04:00 `weather-cleanup.timer`)가 지움 —
 loguru 는 회전할 때만 압축·삭제하고, 프로세스가 끝날 때는 하지 않기 때문.
 위치는 `LOG_DIR` 환경변수로 옮길 수 있음. `logs/` 는 `.gitignore` 에 있음.
 
 ## 오류가 났을 때
+
+systemd 로 돌면 실패는 알림 채널(`SLACK_ALERT_CHANNEL`)로 먼저 옴 — 그 회차의 오류 줄과 볼 명령(`journalctl …`)이
+들어 있음. 알림이 안 왔는데 이상하면 `weather-alert.*` 로그와 `journalctl --user -u 'weather-alert@*'` 를 봄.
 
 ```bash
 D=logs/$(date +%Y)/$(date +%Y.%m)

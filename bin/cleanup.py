@@ -65,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     img_root = data_root / IMG_DIR
     data_targets = [
         (img_root, CARD_KEEP_DAYS, False, "weekly-weather-*.png"),
+        (img_root, CARD_KEEP_DAYS, False, "weather-map-*.png"),
         (img_root, CHART_KEEP_DAYS, False, f"{CHART_PRODUCT}_*.png"),
         # 철 소식 지도는 카드처럼 언제든 다시 만들 수 있음. 패턴은 지도 모듈 INFO.slug 와 같게 — 철 소식 코드를
         # 불러오지 않음(정리 타이머가 그쪽 고장에 같이 멈추지 않게)

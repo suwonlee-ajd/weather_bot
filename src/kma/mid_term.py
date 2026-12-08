@@ -121,11 +121,11 @@ def _temperatures(dates: list[dt.date], tmn: list[np.ndarray], tmx: list[np.ndar
     return out
 
 
-def _day_sky(sky: list[np.ndarray], rpos: list[np.ndarray], pty: list[np.ndarray | None],
-             cells: dict[str, tuple[int, int]]) -> str | None:
-    """하루 낮 칸들 → 도시마다 '구름많음' / '흐림, 비' 를 정하고 가장 많은 것."""
-    labels: list[str] = []
-    for cell in cells.values():
+def _city_skies(sky: list[np.ndarray], rpos: list[np.ndarray], pty: list[np.ndarray | None],
+                cells: dict[str, tuple[int, int]]) -> dict[str, str]:
+    """하루 낮 칸들 → 도시마다 '구름많음' / '흐림, 비'. 값이 없는 도시는 뺌."""
+    labels: dict[str, str] = {}
+    for name, cell in cells.items():
         code = _mode(int(round(g[cell])) for g in sky if not math.isnan(g[cell]))
         base = SKY_LABEL.get(code) if code is not None else None
         if base is None:
@@ -134,8 +134,8 @@ def _day_sky(sky: list[np.ndarray], rpos: list[np.ndarray], pty: list[np.ndarray
                if p is not None and r[cell] >= RAIN_FROM and not math.isnan(p[cell])
                and (code := int(round(p[cell]))) in PTY_LABEL]
         kind = _mode(wet)
-        labels.append(f"{base}, {PTY_LABEL[kind]}" if kind is not None else base)
-    return _mode(labels)
+        labels[name] = f"{base}, {PTY_LABEL[kind]}" if kind is not None else base
+    return labels
 
 
 def _add_sky(steps: GridStore, cells: dict[str, tuple[int, int]], days: dict[dt.date, ScrapedDay]) -> None:
@@ -149,8 +149,10 @@ def _add_sky(steps: GridStore, cells: dict[str, tuple[int, int]], days: dict[dt.
     wet = [i for i in idx if any(got["RPOS", i][c] >= RAIN_FROM for c in cells.values())]
     got |= _read_many(steps, [("PTY", i) for i in wet])
     for date, ids in by_date.items():
-        days[date].sky = _day_sky([got["SKY", i] for i in ids], [got["RPOS", i] for i in ids],
-                                  [got.get(("PTY", i)) for i in ids], cells)
+        skies = _city_skies([got["SKY", i] for i in ids], [got["RPOS", i] for i in ids],
+                            [got.get(("PTY", i)) for i in ids], cells)
+        days[date].city_sky = skies
+        days[date].sky = _mode(skies.values())     # 전국은 도시들 중 가장 많은 것
 
 
 def _page(region: Region) -> tuple[dt.datetime | None, list[str]]:

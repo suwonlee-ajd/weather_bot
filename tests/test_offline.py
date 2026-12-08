@@ -2651,18 +2651,19 @@ def test_heat_city_parse() -> None:
     def grid(v: float) -> np.ndarray:
         return np.full((3, 3), v)
     # 흐림 두 칸·맑음 한 칸, 강수가능성 '보통'(2) 칸의 강수형태 비(1) → «흐림, 비». '조금'(1) 은 강수형태를 안 붙임
-    assert mid_term._day_sky([grid(4), grid(4), grid(1)], [grid(2), grid(0), grid(0)],
-                             [grid(1), None, None], cells) == "흐림, 비"
-    assert mid_term._day_sky([grid(3)], [grid(1)], [grid(3)], cells) == "구름많음"
-    assert mid_term._day_sky([grid(nan)], [grid(0)], [None], cells) is None
+    assert mid_term._city_skies([grid(4), grid(4), grid(1)], [grid(2), grid(0), grid(0)],
+                                [grid(1), None, None], cells) == dict.fromkeys(cells, "흐림, 비")
+    assert mid_term._city_skies([grid(3)], [grid(1)], [grid(3)], cells) == dict.fromkeys(cells, "구름많음")
+    assert mid_term._city_skies([grid(nan)], [grid(0)], [None], cells) == {}
 
     # 발표 시각 후보 — 18시(KST) 발표분은 UTC 09시 파일. 월 07:50 KST 면 일요일 것부터
     mon = dt.datetime(2026, 11, 30, 7, 50, tzinfo=KST)
     assert [f"{b:%Y%m%d%H%M}" for b in mid_term._base_times(mon)] == ["202611290900", "202611280900", "202611270900"]
     assert f"{mid_term._base_times(mon.replace(hour=19))[0]:%Y%m%d%H%M}" == "202611300900"
 
-    raw = ScrapedDay(fri, 24, 27, 31, 36, source="중기예보", cities={"서울": (25, 34), "깨짐": (25, 99)})
-    assert _day(fri, raw, []).cities == {"서울": (25, 34)}
+    raw = ScrapedDay(fri, 24, 27, 31, 36, source="중기예보", cities={"서울": (25, 34), "깨짐": (25, 99)},
+                     city_sky={"서울": "맑음"})
+    assert _day(fri, raw, []).cities == {"서울": (25, 34)} and _day(fri, raw, []).city_sky == {"서울": "맑음"}
     assert ScrapedDay(fri).cities == {} and DayForecast(fri).cities == {}     # 통보문 날은 비어 있음
     print("[ok] 중기예보 격자 — 도시 칸 값과 범위, 바다 칸 피함, 하늘상태·강수형태, 발표 시각, 이상한 도시만 뺌")
 
@@ -2679,7 +2680,7 @@ def test_mid_grid_robust() -> None:
     cells = {"서울": (0, 0)}
     one = np.full((1, 1), 4.0)
     # 강수가능성은 보통 이상인데 강수형태가 NaN — 예외 없이 하늘상태만
-    assert mid_term._day_sky([one], [np.full((1, 1), 3.0)], [np.full((1, 1), nan)], cells) == "흐림"
+    assert mid_term._city_skies([one], [np.full((1, 1), 3.0)], [np.full((1, 1), nan)], cells) == {"서울": "흐림"}
 
     info = {"shape": [2, 2, 2], "chunks": [1, 2, 2], "dtype": "<f4", "fill_value": "NaN",
             "compressor": None, "dimension_separator": "."}

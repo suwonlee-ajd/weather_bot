@@ -43,6 +43,7 @@ class ScrapedDay:
     source: str = ""
     # 도시 → (아침 최저, 낮 최고). 중기예보 표만 도시별로 줌 — 통보문은 전국 범위뿐이라 비어 있음
     cities: dict[str, tuple[float, float]] = field(default_factory=dict)
+    city_sky: dict[str, str] = field(default_factory=dict)     # 도시 → 하늘상태, 중기예보 날만
 
 
 @dataclass

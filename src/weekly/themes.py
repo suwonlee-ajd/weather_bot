@@ -8,7 +8,7 @@
   폭염  기준(낮 최고 33℃·아침 최저 25℃)에 닿는 날이나 예보관 언급이 있을 때  그 주 예보 (따로 받지 않음) + 도시 지도
   태풍  예보관이 태풍을 말하고 기상청 목록에 진행 중일 때     현재·예상 기상청 태풍정보 · 예보관 서술 + 예상 경로 지도
   단풍  기상청 관측 중이거나, 관측 전 올해 첫 예상일까지        관측 기상청 · 예상 웨더아이 + 지도
-  첫눈  지난 7일 안에 관측됐거나, 아직인 곳에 그 주 눈 예보나 예보관 서술의 눈(날짜 무관)이 있을 때  관측 기상청 계절관측 · 평년 + 지도
+  눈    지난 7일 안에 첫눈이 관측됐거나, 아직인 곳에 그 주 눈 예보나 예보관 서술의 눈(날짜 무관)이 있을 때  관측 기상청 계절관측 · 평년 + 지도
 """
 from __future__ import annotations
 
@@ -128,8 +128,8 @@ def snow_block(ctx: Context) -> Block | None:
     said = bool(narrative.mentioning(_lines(week), snow.WORDS))
     if not snow.showing(status, ctx.as_of, snowy=bool(snow_text.snow_days(week.days)) or said):
         return None
-    paragraph = (Paragraph("이번 주 첫눈", emoji=":snowflake:")
-                 .add("관측", snow_text.observed_line(status, bold))
+    paragraph = (Paragraph("이번 주 눈", emoji=":snowflake:")
+                 .add("첫눈 관측", snow_text.observed_line(status, bold))
                  .add("이번 주", snow_text.week_line(status, week.days, muted=lambda s: s, said=said)))
     return _with_map(ctx, paragraph, snow_map.INFO,
                      lambda: snow_map.render_png(status, ctx.week_start, week.days, said=said, scale=ctx.scale),

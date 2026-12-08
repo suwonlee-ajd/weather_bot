@@ -1965,7 +1965,7 @@ def test_weekly_themes() -> None:
 
     autumn_ctx = weekly_ctx(d(2026, 10, 5), d(2026, 10, 2))
     spring_ctx = weekly_ctx(d(2026, 3, 23))
-    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]   # 기간 없이 늘 돎
+    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]   # 기간 없이 늘 돎
 
     orig = (foliage.fetch_snapshot, foliage_map.render_png, blossom.fetch_status, blossom.fetch_outlook,
             blossom_map.render_png)
@@ -2367,13 +2367,13 @@ def test_snow_weekly() -> None:
     drawn: list = []
     snow_map.render_png = lambda st, start, days=(), **_: drawn.append(days) or b"PNG"
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]
+        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         block = themes.snow_block(weekly_ctx(week, days=days))
-        assert block.paragraph.title == "이번 주 첫눈" and [r.label for r in block.paragraph.rows] == ["관측", "이번 주"]
+        assert block.paragraph.title == "이번 주 눈" and [r.label for r in block.paragraph.rows] == ["첫눈 관측", "이번 주"]
         text = block.paragraph.to_slack()
         assert "*서울* 11/26 (평년보다 6일 늦음)" in text and "눈" in text.split("이번 주 —")[1], text
         assert drawn == [days], drawn
-        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("첫눈 지도 · ")
+        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("눈 지도 · ")
         # 날씨 결과가 없으면 WeatherUnavailable — 영역 경계(pipeline._build)가 한 줄로 뺌
         try:
             themes.snow_block(weekly_ctx(week))
@@ -2401,7 +2401,7 @@ def test_snow_weekly() -> None:
         assert drawn == [clear] and block.attachment is not None
         snow_map.render_png = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Chromium 없음"))
         block = themes.snow_block(weekly_ctx(week, days=days))
-        assert block.attachment is None and block.credit.startswith("첫눈 · ")
+        assert block.attachment is None and block.credit.startswith("눈 · ")
         snow.fetch_status = lambda today, **_: (_ for _ in ()).throw(snow.SnowError("점검"))
         try:
             themes.snow_block(weekly_ctx(week, days=days))
@@ -2446,7 +2446,7 @@ def test_snow_mention() -> None:
         overview = answer_mod.answer("<@U1> 첫눈 언제 와?", now)
         assert overview.text.startswith("*첫눈 현황* (11/25 기준 · 2026~27년 겨울)"), overview.text
         assert overview.image == b"PNG" and "*서울* 아직 (평년 11/20, 지난겨울 12/4)" in overview.text
-        assert (overview.slug, overview.title) == ("snow", "첫눈 지도")
+        assert (overview.slug, overview.title) == ("snow", "눈 지도")
         assert "• 앞으로 7일 — 11/27(" in overview.text, overview.text
 
         busan = answer_mod.answer("<@U1> 부산 첫눈 왔어?", now)
@@ -2511,7 +2511,7 @@ def test_snow_render() -> None:
     cleanup = (pathlib.Path(__file__).resolve().parents[1] / "bin" / "cleanup.py").read_text(encoding="utf-8")
     assert all(f'"{m.slug}-*.png"' in cleanup for m in (FOLIAGE_MAP, SNOW_MAP, BLOSSOM_MAP, TYPHOON_MAP)), \
         "정리 패턴이 지도 이름과 다릅니다"
-    print("[ok] 첫눈 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
+    print("[ok] 눈 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
 
 
 SUMMER_WEEK = dt.date(2027, 7, 19)
@@ -2982,7 +2982,7 @@ def test_typhoon_weekly() -> None:
     orig = (typhoon.fetch_active, typhoon_map.render_png)
     typhoon_map.render_png = fake_render
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]
+        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         # 기상청 목록이 비면 해당 없음 — 서술의 «태풍» 은 발생 가능성만 말하는 줄일 수 있음
         typhoon.fetch_active = lambda: []
         assert themes.typhoon_block(weekly_ctx(week, days=days, narratives=[notice])) is None

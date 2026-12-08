@@ -72,13 +72,15 @@ def snow_forecast(dates: list[dt.date]) -> str:
 
 
 def week_line(status: Status, days: Sequence | None, stations: tuple[Station, ...] = STATIONS,
-              muted: Style = html_muted) -> str:
-    """days 는 보일 날만(None 이면 예보를 못 받음). 예보 구역 전체의 눈이라 어느 지점일지는 말하지 않고,
+              muted: Style = html_muted, said: bool = False) -> str:
+    """days 는 보일 날만(None 이면 예보를 못 받음). said 는 예보관 서술에 눈이 있음 — 하늘상태에 안 잡혀도
+    (중기예보 서술만의 «비 또는 눈») 알림. 예보 구역 전체의 눈이라 어느 지점일지는 말하지 않고,
     아직인 곳이 남았을 때만 덧붙임."""
     if days is None:
         return "예보를 받지 못했습니다"
     snowy = snow_days(days)
-    if not snowy:
+    if not snowy and not said:
         return "예보에 눈 소식이 없습니다"
+    text = snow_forecast(snowy) if snowy else "예보관 서술에 눈 소식"
     waiting = any(st.name not in status.first for st in stations)
-    return f"{snow_forecast(snowy)} {muted('(첫눈이 될 수 있음)')}" if waiting else snow_forecast(snowy)
+    return f"{text} {muted('(첫눈이 될 수 있음)')}" if waiting else text

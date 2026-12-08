@@ -2344,7 +2344,9 @@ def test_snow_text() -> None:
     assert week_line(many, days, muted=lambda s: s) == \
         f"{snowy} (첫눈이 될 수 있음)"
     assert week_line(many, days[:1], muted=lambda s: s) == "예보에 눈 소식이 없습니다"
-    print("[ok] 첫눈 문장 — 관측 0·1·여러 곳, 서울 기준, 눈 예보")
+    assert week_line(many, days[:1], muted=lambda s: s, said=True) == "예보관 서술에 눈 소식 (첫눈이 될 수 있음)"
+    assert week_line(many, days, muted=lambda s: s, said=True) == f"{snowy} (첫눈이 될 수 있음)"  # 날짜가 먼저
+    print("[ok] 첫눈 문장 — 관측 0·1·여러 곳, 서울 기준, 눈 예보, 예보관 서술의 눈")
 
 
 def test_snow_weekly() -> None:
@@ -2363,7 +2365,7 @@ def test_snow_weekly() -> None:
     orig = (snow.fetch_status, snow_map.render_png)
     snow.fetch_status = lambda today, **_: status
     drawn: list = []
-    snow_map.render_png = lambda st, start, days=(), scale=2: drawn.append(days) or b"PNG"
+    snow_map.render_png = lambda st, start, days=(), **_: drawn.append(days) or b"PNG"
     try:
         assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]
         block = themes.snow_block(weekly_ctx(week, days=days))
@@ -2389,6 +2391,14 @@ def test_snow_weekly() -> None:
         assert "첫눈이 될 수 있음" in themes.snow_block(later).paragraph.to_slack()
         clear = [SimpleNamespace(date=d(2026, 12, 8), sky="맑음")]
         assert themes.snow_block(weekly_ctx(d(2026, 12, 7), week, days=clear)) is None
+        # 하늘상태엔 없고 예보관 서술에만 눈 — 다음 주 날짜여도 지도를 띄우되 원문은 싣지 않음
+        mid = Narrative("기상청 중기예보", "https://www.weather.go.kr/w/weather/forecast/mid-term.do", None,
+                        ["○ (강수) 14일(월) 오후 강원영동에 비 또는 눈이 내릴 가능성이 있겠습니다."])
+        drawn.clear()
+        block = themes.snow_block(weekly_ctx(d(2026, 12, 7), week, days=clear, narratives=[mid]))
+        rows = [(r.label, r.text) for r in block.paragraph.rows]
+        assert rows[1:] == [("이번 주", "예보관 서술에 눈 소식 (첫눈이 될 수 있음)")], rows
+        assert drawn == [clear] and block.attachment is not None
         snow_map.render_png = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Chromium 없음"))
         block = themes.snow_block(weekly_ctx(week, days=days))
         assert block.attachment is None and block.credit.startswith("첫눈 · ")

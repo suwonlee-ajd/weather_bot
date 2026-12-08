@@ -560,6 +560,27 @@ def test_resolve_date() -> None:
     print("[ok] 날짜 해석 (월말·월초 넘어감)")
 
 
+def test_notice_daily_sky() -> None:
+    """통보문 서술의 날짜별 하늘상태 — 묶인 날짜(9~10일)는 둘 다, «비 또는 눈» 이 섞이면 비/눈 (2026-12-08 통보문)."""
+    from src.kma.notice import daily_sky, lines_for_dates
+
+    d = dt.date
+    lines = ["□ (종합) 내일과 모레 강원산지 중심 매우 많은 눈",
+             "○ (오늘, 8일) 전국 대체로 흐리고 곳에 따라 비(강원산지 비 또는 눈)",
+             "○ (내일~모레, 9~10일) 전국 흐리고 비(경기동부와 강원내륙.산지 비 또는 눈) 내리다가",
+             "○ (글피, 11일) 전국 대체로 흐리다가 오전부터 가끔 구름많음, 새벽(00~06시)까지 곳에 따라 비",
+             "○ (그글피, 31~1일) 눈"]
+    mixed = "흐림, 비/눈"
+    assert daily_sky(lines, d(2026, 12, 8)) == {d(2026, 12, 8): mixed, d(2026, 12, 9): mixed,
+                                                d(2026, 12, 10): mixed, d(2026, 12, 11): "흐림, 비"}  # 31~1일 은 ±16일 밖
+    assert daily_sky(["○ (내일~모레, 31~1일) 눈"], d(2026, 12, 30)) == \
+        {d(2026, 12, 31): "흐림, 눈", d(2027, 1, 1): "흐림, 눈"}
+    assert daily_sky(["○ (내일, 9일) 빗방울 또는 눈날림"], d(2026, 12, 8)) == {d(2026, 12, 9): mixed}
+    picked = lines_for_dates(lines, d(2026, 12, 8), {d(2026, 12, 10)})
+    assert picked == [lines[0], lines[2], lines[4]], picked   # 날짜를 못 읽은 줄은 그대로 둠
+    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈")
+
+
 def test_forecast_validation() -> None:
     """스크랩 값이 이상하면 바로잡거나 버림."""
     import src.kma.scrape as scrape_mod
@@ -3061,6 +3082,7 @@ if __name__ == "__main__":
     test_phrase_rotation()
     test_advice()
     test_resolve_date()
+    test_notice_daily_sky()
     test_forecast_validation()
     test_mention_parsing()
     test_card_render()

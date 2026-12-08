@@ -21,8 +21,8 @@ from src.kma.regions import NATIONWIDE, Region
 NOTICE_URL = f"{BASE}/w/forecast/notice.do"
 
 
-# "○ (오늘, 12일) 가끔 구름많음, ..." 꼴의 날짜별 서술 줄
-DAILY_LINE_RE = re.compile(r"^○\s*\([^,)]*,\s*(\d{1,2})일\)\s*(.+)$")
+# "○ (오늘, 12일) 가끔 구름많음, ..." 또는 "○ (내일~모레, 9~10일) ..." 꼴의 날짜별 서술 줄
+DAILY_LINE_RE = re.compile(r"^○\s*\([^,)]*,\s*(\d{1,2})(?:~(\d{1,2}))?일\)\s*(.+)$")
 
 
 # 서술문 하늘상태 표현 — 앞에 오는 것이 우선함
@@ -33,19 +33,28 @@ SKY_CANON = {"흐리": "흐림", "구름많": "구름많음", "구름 많": "구
              "대체로 맑": "맑음", "맑": "맑음"}
 
 
-RAIN_WORDS = ("비", "눈", "소나기", "빗방울")
+RAIN_WORDS = ("비", "소나기", "빗방울")   # '빗방울' 처럼 약한 표현도 비로 봄 — 우산 여부가 갈림
 
 
 def _sky_from_line(text: str) -> str | None:
-    for word in RAIN_WORDS:
-        if word in text:
-            # '빗방울' 처럼 약한 표현도 비로 봄 — 우산 여부가 갈림
-            base = next((SKY_CANON[w] for w in SKY_WORDS if w in text), "흐림")
-            return f"{base}, 비" if word != "눈" else f"{base}, 눈"
+    rain, snow = any(w in text for w in RAIN_WORDS), "눈" in text
+    if rain or snow:
+        base = next((SKY_CANON[w] for w in SKY_WORDS if w in text), "흐림")
+        # «비(강원산지 비 또는 눈)» 처럼 섞이면 중기예보와 같은 «비/눈» — 첫눈은 이것으로 눈 예보를 셈
+        return f"{base}, {'비/눈' if rain and snow else '눈' if snow else '비'}"
     for word in SKY_WORDS:
         if word in text:
             return SKY_CANON[word]
     return None
+
+
+def _line_dates(m: re.Match, ref: dt.date) -> list[dt.date]:
+    """줄의 날짜 — «9~10일» 처럼 묶인 줄은 그 사이 모두. 못 읽으면 빈 목록."""
+    start = _resolve_date(int(m.group(1)), ref)
+    end = _resolve_date(int(m.group(2)), ref) if m.group(2) else start
+    if start is None or end is None:
+        return []
+    return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
 
 
 def lines_for_dates(lines: list[str], ref: dt.date,
@@ -57,8 +66,8 @@ def lines_for_dates(lines: list[str], ref: dt.date,
         if not m:
             out.append(line)
             continue
-        date = _resolve_date(int(m.group(1)), ref)
-        if date is None or date in window:
+        dates = _line_dates(m, ref)
+        if not dates or window.intersection(dates):
             out.append(line)
     return out
 
@@ -68,11 +77,9 @@ def daily_sky(lines: list[str], ref: dt.date) -> dict[dt.date, str]:
     out: dict[dt.date, str] = {}
     for line in lines:
         m = DAILY_LINE_RE.match(line)
-        if not m:
+        if not m or not (sky := _sky_from_line(m.group(3))):
             continue
-        date = _resolve_date(int(m.group(1)), ref)
-        sky = _sky_from_line(m.group(2))
-        if date and sky:
+        for date in _line_dates(m, ref):
             out[date] = sky
     return out
 

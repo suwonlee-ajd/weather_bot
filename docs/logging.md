@@ -116,7 +116,7 @@ LOG_LEVEL=DEBUG .venv/bin/python -m src.query 부산
 - `Chromium 실행 실패` → 기록만. 카드·지도 없이 글과 일기도만 올라감
 
 ### `X 영역 실패 — 이 영역은 빠짐 (N초)`
-카드·일기도·벚꽃·장마·폭염·태풍·단풍·첫눈 중 하나가 실패해 그 영역만 뺀 것. 같은 줄의 traceback 이 원인 —
+카드·일기도·벚꽃·장마·폭염·태풍·단풍·눈 중 하나가 실패해 그 영역만 뺀 것. 같은 줄의 traceback 이 원인 —
 대개 `요청 실패 …`(자료원 장애)라 코드 문제가 아님. 걸린 시간이 20초 안팎이면 자료원 시간 초과.
 `X 영역이 300초 안에 끝나지 않아` 는 영역 전체 한도(`SECTIONS_TIMEOUT_SEC`)를 넘긴 것.
 영역마다 `X 영역 완료` · `해당 없음`(철이지만 실을 것이 없음)도 INFO 로 남음.
@@ -158,7 +158,7 @@ LOG_LEVEL=DEBUG .venv/bin/python -m src.query 부산
 ```
 data/img/weekly-weather-20260914.png   ← 우리가 만든 주간 카드
 data/img/foliage-20260914.png          ← 우리가 만든 단풍 지도 (단풍 소식이 있을 때만)
-data/img/snow-20261102.png             ← 우리가 만든 첫눈 지도 (첫눈 소식이 있을 때만)
+data/img/snow-20261102.png             ← 우리가 만든 눈 현황 지도 (눈 예보가 있을 때만)
 data/img/blossom-20260330.png          ← 우리가 만든 벚꽃 지도 (벚꽃 소식이 있을 때만)
 data/img/typhoon-20260831.png          ← 우리가 만든 태풍 예상 경로 지도 (태풍 문단이 실릴 때만)
 data/img/heat-20270719.png             ← 우리가 만든 더위 지도 (더위 소식이 있고 중기예보 도시별 값이 있을 때만)
@@ -180,7 +180,7 @@ data/cache/weatheri-blossom-2026.json  ← 웨더아이 벚꽃 예상표를 읽�
 
 | 상수 | 값 | 대상 |
 |---|---|---|
-| `retention.CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 첫눈 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
+| `retention.CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 눈 현황 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
 | `retention.CHART_KEEP_DAYS` | `30` | `surf_*.png` 일기도 |
 | `logsetup.RETENTION_DAYS` | `90` | `logs/` — 주간 게시·정리 로그는 이것만 지움(멘션 봇 로그는 loguru 도 지움) |
 

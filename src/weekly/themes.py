@@ -8,7 +8,7 @@
   폭염  기준(낮 최고 33℃·아침 최저 25℃)에 닿는 날이나 예보관 언급이 있을 때  그 주 예보 (따로 받지 않음) + 도시 지도
   태풍  예보관이 태풍을 말하고 기상청 목록에 진행 중일 때     현재·예상 기상청 태풍정보 · 예보관 서술 + 예상 경로 지도
   단풍  기상청 관측 중이거나, 관측 전 올해 첫 예상일까지        관측 기상청 · 예상 웨더아이 + 지도
-  첫눈  지난 7일 안에 관측됐거나, 아직인 곳에 그 주 눈 예보가 있을 때  관측 기상청 계절관측 · 평년 + 지도
+  눈    지난 7일 안에 첫눈이 관측됐거나, 아직인 곳에 그 주 눈 예보나 예보관 서술의 눈(날짜 무관)이 있을 때  관측 기상청 계절관측 · 평년 + 지도(눈 예보가 있을 때만)
 """
 from __future__ import annotations
 
@@ -118,17 +118,23 @@ def typhoon_block(ctx: Context) -> Block | None:
 
 
 def snow_block(ctx: Context) -> Block | None:
-    """«이번 주» 줄과 다룰지는 1번 날씨 예보의 하늘상태에서 눈을 셈."""
+    """다룰지와 «이번 주» 줄은 1번 날씨 예보의 하늘상태와 예보관 서술의 눈으로 셈.
+
+    서술은 날짜로 거르지 않고(다음 주 «14일(월) 강원영동 비 또는 눈» 도 셈) 원문을 인용하지 않음. 지도는 눈 예보가
+    있을 때만 — 최근 첫눈 관측만으로 뜬 주는 글만. 모두 사용자 결정.
+    """
     status = snow.fetch_status(ctx.today, timeout=snow.WEEKLY_TIMEOUT_SEC, retries=1)
-    days = ctx.forecast().days
-    if not snow.showing(status, ctx.as_of, snowy=bool(snow_text.snow_days(days))):
+    week = ctx.forecast()
+    said = bool(narrative.mentioning(_lines(week), snow.WORDS))
+    snowy = bool(snow_text.snow_days(week.days)) or said
+    if not snow.showing(status, ctx.as_of, snowy=snowy):
         return None
-    paragraph = (Paragraph("이번 주 첫눈", emoji=":snowflake:")
-                 .add("관측", snow_text.observed_line(status, bold))
-                 .add("이번 주", snow_text.week_line(status, days, muted=lambda s: s)))
-    return _with_map(ctx, paragraph, snow_map.INFO,
-                     lambda: snow_map.render_png(status, ctx.week_start, days, scale=ctx.scale),
-                     snow_text.SOURCES)
+    paragraph = (Paragraph("이번 주 눈", emoji=":snowflake:")
+                 .add("첫눈 관측", snow_text.observed_line(status, bold))
+                 .add("이번 주", snow_text.week_line(status, week.days, muted=lambda s: s, said=said)))
+    render = (lambda: snow_map.render_png(status, ctx.week_start, week.days, said=said, scale=ctx.scale)) \
+        if snowy else None
+    return _with_map(ctx, paragraph, snow_map.INFO, render, snow_text.SOURCES)
 
 
 def _lines(week: WeekForecast) -> list[str]:

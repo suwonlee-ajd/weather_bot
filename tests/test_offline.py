@@ -560,6 +560,27 @@ def test_resolve_date() -> None:
     print("[ok] 날짜 해석 (월말·월초 넘어감)")
 
 
+def test_notice_daily_sky() -> None:
+    """통보문 서술의 날짜별 하늘상태 — 묶인 날짜(9~10일)는 둘 다, «비 또는 눈» 이 섞이면 비/눈 (2026-12-08 통보문)."""
+    from src.kma.notice import daily_sky, lines_for_dates
+
+    d = dt.date
+    lines = ["□ (종합) 내일과 모레 강원산지 중심 매우 많은 눈",
+             "○ (오늘, 8일) 전국 대체로 흐리고 곳에 따라 비(강원산지 비 또는 눈)",
+             "○ (내일~모레, 9~10일) 전국 흐리고 비(경기동부와 강원내륙.산지 비 또는 눈) 내리다가",
+             "○ (글피, 11일) 전국 대체로 흐리다가 오전부터 가끔 구름많음, 새벽(00~06시)까지 곳에 따라 비",
+             "○ (그글피, 31~1일) 눈"]
+    mixed = "흐림, 비/눈"
+    assert daily_sky(lines, d(2026, 12, 8)) == {d(2026, 12, 8): mixed, d(2026, 12, 9): mixed,
+                                                d(2026, 12, 10): mixed, d(2026, 12, 11): "흐림, 비"}  # 31~1일 은 ±16일 밖
+    assert daily_sky(["○ (내일~모레, 31~1일) 눈"], d(2026, 12, 30)) == \
+        {d(2026, 12, 31): "흐림, 눈", d(2027, 1, 1): "흐림, 눈"}
+    assert daily_sky(["○ (내일, 9일) 빗방울 또는 눈날림"], d(2026, 12, 8)) == {d(2026, 12, 9): mixed}
+    picked = lines_for_dates(lines, d(2026, 12, 8), {d(2026, 12, 10)})
+    assert picked == [lines[0], lines[2], lines[4]], picked   # 날짜를 못 읽은 줄은 그대로 둠
+    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈")
+
+
 def test_forecast_validation() -> None:
     """스크랩 값이 이상하면 바로잡거나 버림."""
     import src.kma.scrape as scrape_mod
@@ -1944,7 +1965,7 @@ def test_weekly_themes() -> None:
 
     autumn_ctx = weekly_ctx(d(2026, 10, 5), d(2026, 10, 2))
     spring_ctx = weekly_ctx(d(2026, 3, 23))
-    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]   # 기간 없이 늘 돎
+    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]   # 기간 없이 늘 돎
 
     orig = (foliage.fetch_snapshot, foliage_map.render_png, blossom.fetch_status, blossom.fetch_outlook,
             blossom_map.render_png)
@@ -2323,11 +2344,13 @@ def test_snow_text() -> None:
     assert week_line(many, days, muted=lambda s: s) == \
         f"{snowy} (첫눈이 될 수 있음)"
     assert week_line(many, days[:1], muted=lambda s: s) == "예보에 눈 소식이 없습니다"
-    print("[ok] 첫눈 문장 — 관측 0·1·여러 곳, 서울 기준, 눈 예보")
+    assert week_line(many, days[:1], muted=lambda s: s, said=True) == "예보관 서술에 눈 소식 (첫눈이 될 수 있음)"
+    assert week_line(many, days, muted=lambda s: s, said=True) == f"{snowy} (첫눈이 될 수 있음)"  # 날짜가 먼저
+    print("[ok] 첫눈 문장 — 관측 0·1·여러 곳, 서울 기준, 눈 예보, 예보관 서술의 눈")
 
 
 def test_snow_weekly() -> None:
-    """주간 게시의 첫눈 덩어리 — 새 소식(최근 관측·아직인 곳의 눈 예보)이 있을 때만, «이번 주» 는 날씨 예보에서."""
+    """주간 게시의 눈 덩어리 — 새 소식(최근 관측·아직인 곳의 눈 예보)이 있을 때만, «이번 주» 는 날씨 예보에서."""
     from types import SimpleNamespace
 
     from src.season.snow import data as snow
@@ -2342,15 +2365,15 @@ def test_snow_weekly() -> None:
     orig = (snow.fetch_status, snow_map.render_png)
     snow.fetch_status = lambda today, **_: status
     drawn: list = []
-    snow_map.render_png = lambda st, start, days=(), scale=2: drawn.append(days) or b"PNG"
+    snow_map.render_png = lambda st, start, days=(), **_: drawn.append(days) or b"PNG"
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]
+        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         block = themes.snow_block(weekly_ctx(week, days=days))
-        assert block.paragraph.title == "이번 주 첫눈" and [r.label for r in block.paragraph.rows] == ["관측", "이번 주"]
+        assert block.paragraph.title == "이번 주 눈" and [r.label for r in block.paragraph.rows] == ["첫눈 관측", "이번 주"]
         text = block.paragraph.to_slack()
         assert "*서울* 11/26 (평년보다 6일 늦음)" in text and "눈" in text.split("이번 주 —")[1], text
         assert drawn == [days], drawn
-        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("첫눈 지도 · ")
+        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("눈 현황 지도 · ")
         # 날씨 결과가 없으면 WeatherUnavailable — 영역 경계(pipeline._build)가 한 줄로 뺌
         try:
             themes.snow_block(weekly_ctx(week))
@@ -2361,16 +2384,27 @@ def test_snow_weekly() -> None:
         midweek = snow.Status(2026, {"서울": d(2026, 12, 1)})
         snow.fetch_status = lambda today, **_: midweek
         clear_week = [SimpleNamespace(date=d(2026, 12, 3), sky="맑음")]
-        assert themes.snow_block(weekly_ctx(week, d(2026, 12, 2), days=clear_week)) is not None
+        drawn.clear()
+        block = themes.snow_block(weekly_ctx(week, d(2026, 12, 2), days=clear_week))
+        # 눈 예보 없이 최근 관측만 — 글만, 지도는 그리지도 않음
+        assert block.attachment is None and block.credit.startswith("눈 · ") and drawn == [], (block, drawn)
         snow.fetch_status = lambda today, **_: status
         # 서울 관측 다다음 주 — 새 관측은 없지만 아직인 곳에 눈 예보가 있으면 계속, 눈 예보도 없으면 해당 없음
         later = weekly_ctx(d(2026, 12, 7), week, days=days)
         assert "첫눈이 될 수 있음" in themes.snow_block(later).paragraph.to_slack()
         clear = [SimpleNamespace(date=d(2026, 12, 8), sky="맑음")]
         assert themes.snow_block(weekly_ctx(d(2026, 12, 7), week, days=clear)) is None
+        # 하늘상태엔 없고 예보관 서술에만 눈 — 다음 주 날짜여도 지도를 띄우되 원문은 싣지 않음
+        mid = Narrative("기상청 중기예보", "https://www.weather.go.kr/w/weather/forecast/mid-term.do", None,
+                        ["○ (강수) 14일(월) 오후 강원영동에 비 또는 눈이 내릴 가능성이 있겠습니다."])
+        drawn.clear()
+        block = themes.snow_block(weekly_ctx(d(2026, 12, 7), week, days=clear, narratives=[mid]))
+        rows = [(r.label, r.text) for r in block.paragraph.rows]
+        assert rows[1:] == [("이번 주", "예보관 서술에 눈 소식 (첫눈이 될 수 있음)")], rows
+        assert drawn == [clear] and block.attachment is not None
         snow_map.render_png = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Chromium 없음"))
         block = themes.snow_block(weekly_ctx(week, days=days))
-        assert block.attachment is None and block.credit.startswith("첫눈 · ")
+        assert block.attachment is None and block.credit.startswith("눈 · ")
         snow.fetch_status = lambda today, **_: (_ for _ in ()).throw(snow.SnowError("점검"))
         try:
             themes.snow_block(weekly_ctx(week, days=days))
@@ -2379,7 +2413,7 @@ def test_snow_weekly() -> None:
             pass
     finally:
         snow.fetch_status, snow_map.render_png = orig
-    print("[ok] 첫눈 주간 게시 — 새 소식이 있을 때만(기간 없음), 날씨 예보로 «이번 주», 지도 실패에도 글")
+    print("[ok] 눈 주간 게시 — 새 소식이 있을 때만(기간 없음), 날씨 예보로 «이번 주», 지도는 눈 예보가 있을 때만, 지도 실패에도 글")
 
 
 def test_snow_mention() -> None:
@@ -2415,7 +2449,7 @@ def test_snow_mention() -> None:
         overview = answer_mod.answer("<@U1> 첫눈 언제 와?", now)
         assert overview.text.startswith("*첫눈 현황* (11/25 기준 · 2026~27년 겨울)"), overview.text
         assert overview.image == b"PNG" and "*서울* 아직 (평년 11/20, 지난겨울 12/4)" in overview.text
-        assert (overview.slug, overview.title) == ("snow", "첫눈 지도")
+        assert (overview.slug, overview.title) == ("snow", "눈 현황 지도")
         assert "• 앞으로 7일 — 11/27(" in overview.text, overview.text
 
         busan = answer_mod.answer("<@U1> 부산 첫눈 왔어?", now)
@@ -2473,6 +2507,7 @@ def test_snow_render() -> None:
     assert '<span class="obs">11/26</span> <span class="gap">+6일</span>' in html_text
     assert "<b>서울</b> 11/26 (평년보다 6일 늦음)" in html_text and "눈 예보" in html_text
     assert "2026~27년 겨울" in html_text and html_text.count("울릉도") == 2   # 표 한 줄 + 상자 이름(점 라벨 없음)
+    assert "첫눈 관측 현황 —" in html_text and "올겨울 첫눈 관측" in html_text   # ❄️ 가 «지금 눈» 으로 읽히지 않게
     from src.season.blossom.map import INFO as BLOSSOM_MAP
     from src.season.foliage.map import INFO as FOLIAGE_MAP
     from src.season.snow.map import INFO as SNOW_MAP
@@ -2480,7 +2515,7 @@ def test_snow_render() -> None:
     cleanup = (pathlib.Path(__file__).resolve().parents[1] / "bin" / "cleanup.py").read_text(encoding="utf-8")
     assert all(f'"{m.slug}-*.png"' in cleanup for m in (FOLIAGE_MAP, SNOW_MAP, BLOSSOM_MAP, TYPHOON_MAP)), \
         "정리 패턴이 지도 이름과 다릅니다"
-    print("[ok] 첫눈 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
+    print("[ok] 눈 현황 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
 
 
 SUMMER_WEEK = dt.date(2027, 7, 19)
@@ -2951,7 +2986,7 @@ def test_typhoon_weekly() -> None:
     orig = (typhoon.fetch_active, typhoon_map.render_png)
     typhoon_map.render_png = fake_render
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "첫눈"]
+        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         # 기상청 목록이 비면 해당 없음 — 서술의 «태풍» 은 발생 가능성만 말하는 줄일 수 있음
         typhoon.fetch_active = lambda: []
         assert themes.typhoon_block(weekly_ctx(week, days=days, narratives=[notice])) is None
@@ -3061,6 +3096,7 @@ if __name__ == "__main__":
     test_phrase_rotation()
     test_advice()
     test_resolve_date()
+    test_notice_daily_sky()
     test_forecast_validation()
     test_mention_parsing()
     test_card_render()

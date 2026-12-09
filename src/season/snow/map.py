@@ -1,4 +1,4 @@
-"""첫눈 지도 — 계절관측 24곳의 올해 첫눈과 평년·지난겨울을 한 장에 그림."""
+"""눈 현황 지도 — 계절관측 24곳의 올해 첫눈과 평년·지난겨울을 한 장에 그림. 눈 예보만으로도 띄워서 «첫눈» 이 아니라 «눈»."""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,7 +13,7 @@ from src.season.snow.stations import STATIONS, Station
 from src.season.snow.text import SOURCES, observed_line, season_text, week_line
 from src.season.weeks import week_end_of
 
-INFO = MapInfo("첫눈", "snow", "계절관측 24곳의 올해 첫눈과 평년·지난겨울 지도(기상청)")
+INFO = MapInfo("눈", "snow", "계절관측 24곳의 올해 첫눈과 평년·지난겨울 지도(기상청)", heading="눈 현황 지도")
 
 
 def _marker(x: float, y: float, seen: bool, r: float = 6.5) -> str:
@@ -34,8 +34,10 @@ def _this_year(status: Status, st: Station) -> str:
     return f'<span class="obs">{short_date(day)}</span>{tail}'
 
 
-def build_html(status: Status, week_start: dt.date, days: Sequence | None, span_label: str = "이번 주") -> str:
-    """days 는 lead 의 «이번 주»(또는 span_label) 줄에 쓸 예보 — 머리의 기간 밖 날은 뺌. None 이면 못 받음."""
+def build_html(status: Status, week_start: dt.date, days: Sequence | None, span_label: str = "이번 주",
+               said: bool = False) -> str:
+    """days 는 lead 의 «이번 주»(또는 span_label) 줄에 쓸 예보 — 머리의 기간 밖 날은 뺌. None 이면 못 받음.
+    said 는 예보관 서술에 눈이 있음(text.week_line)."""
     week_end = week_end_of(week_start)
     if days is not None:
         days = [d for d in days if week_start <= d.date <= week_end]
@@ -63,18 +65,18 @@ def build_html(status: Status, week_start: dt.date, days: Sequence | None, span_
         for st in sorted(STATIONS, key=order)
     )
 
-    table = ("<table><caption>올해 옆 숫자는 평년과의 차이(+ 늦음)</caption>"
+    table = ("<table><caption>첫눈 관측 현황 — 올해 옆 숫자는 평년과의 차이(+ 늦음)</caption>"
              "<thead><tr><th>지점</th><th>올해</th><th>평년</th><th>지난겨울</th></tr></thead>"
              f"<tbody>{rows}</tbody></table>")
-    lead = (("관측", observed_line(status)), (span_label, week_line(status, days)))
+    lead = (("첫눈 관측", observed_line(status)), (span_label, week_line(status, days, said=said)))
     foot = f"{SOURCES} ({season_text(status)})<br>첫눈은 관측자가 눈으로 보고 정하며, 진눈깨비도 첫눈으로 칩니다."
-    key = legend(((_icon(True), "첫눈 관측"), (_icon(False), "아직")))
-    return Card("첫눈 지도", week_start, lead, body(svg + key, table), foot).html(CSS)
+    key = legend(((_icon(True), "올겨울 첫눈 관측"), (_icon(False), "아직")))
+    return Card(INFO.title, week_start, lead, body(svg + key, table), foot).html(CSS)
 
 
 def render_png(status: Status, week_start: dt.date, days: Sequence | None, *, span_label: str = "이번 주",
-               scale: int = 2) -> bytes:
-    return capture(build_html(status, week_start, days, span_label), scale=scale)
+               said: bool = False, scale: int = 2) -> bytes:
+    return capture(build_html(status, week_start, days, span_label, said), scale=scale)
 
 
 CSS = BASE_CSS + """

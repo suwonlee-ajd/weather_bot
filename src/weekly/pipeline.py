@@ -36,7 +36,7 @@ SECTIONS: tuple[Section, ...] = (
     Section("폭염", themes.heat_block),
     Section("태풍", themes.typhoon_block),
     Section("단풍", themes.foliage_block),
-    Section("첫눈", themes.snow_block),
+    Section("눈", themes.snow_block),
 )
 
 

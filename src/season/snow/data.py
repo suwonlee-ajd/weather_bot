@@ -22,6 +22,7 @@ PAGE = f"{URL}?pgmNo={PGM_NO}"
 SNOW_ELEMENT = "DB006403"     # 계절관측 요소 코드 — 서리 DB006401 · 얼음 DB006402
 HEADLINE = "서울"              # «아직» 의 기준
 RECENT_DAYS = 7               # 관측을 «새 소식» 으로 치는 날수 — 주간 게시 한 번, 그 뒤로 되풀이하면 잔소리
+WORDS = ("눈",)               # 예보관 서술에서 눈 예보로 셀 낱말 — «비 또는 눈» 도 셈
 
 STATUS_TTL_SEC = 3600         # 관측 당일 반영됨
 STATUS_RETRY_SEC = 120        # 짧게 — 점검이 끝나면 첫눈 답이 곧 돌아오게

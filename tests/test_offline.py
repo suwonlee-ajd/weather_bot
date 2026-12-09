@@ -3107,41 +3107,34 @@ def test_warning() -> None:
 
 
 def test_warning_weekly() -> None:
-    """주간 «지금 기상특보» — 종류별 머리줄 + 실린 수준의 기준 + 수준별 지역, 해상 풍랑 뺌, 기준 확인은 늘."""
+    """주간 «지금 기상특보» — 종류별 머리줄 + 수준별 지역(기준 원문은 싣지 않음), 해상 풍랑 뺌, 기준 확인은 늘."""
     from bs4 import BeautifulSoup
 
     from src.kma import warning
     from src.weekly import sections
 
-    criteria = warning.parse_criteria(BeautifulSoup(CRITERIA_HTML, "lxml"))
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     ctx = weekly_ctx(dt.date(2026, 12, 7), dt.date(2026, 12, 8))
+    checked: list = []
     orig = (warning.fetch, warning.criteria)
     try:
-        warning.fetch, warning.criteria = (lambda: alerts), (lambda: criteria)
+        warning.fetch, warning.criteria = (lambda: alerts), (lambda: checked.append(1))
         block = sections.warning_block(ctx)
         assert block.text.split("\n") == [
             ":warning: *지금 기상특보*",
             "*대설*",
-            "   _주의보 24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때_",     # 예비특보 → 주의보 기준
-            "   _경보 24시간 동안 내려 쌓인 눈의 양이 20cm 이상 예상될 때. 다만, 산지는 30cm 이상_",
             "• 경보 — 강원도(고성군산지,인제군산지)",
             "• 예비특보 — *12/9(수) 오전(06~12시)* 강원도(인제군평지),경상북도(봉화군산지)"
             " · *12/8(화) 밤(18~24시)* 강원도(평창군산지,강릉시산지)",
-            "*강풍*",                                                          # 기준을 모르는 종류는 머리줄만
+            "*강풍*",
             "• 주의보 — 서해5도(백령도.대청도)",
         ], block.text
-        assert block.credit == "특보 · 기상청 기상특보 발효현황·발표기준 (12/8 07:50 기준)" and block.attachment is None
-        warning.criteria = lambda: None                 # 기준을 받지도 남기지도 못함 — 특보는 그대로 싣고 출처에서 뺌
-        block = sections.warning_block(ctx)
-        assert "_주의보" not in block.text and block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)"
-        checked = []
-        warning.criteria = lambda: checked.append(1)
+        assert block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)" and block.attachment is None
         warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
-        assert sections.warning_block(ctx) is None and checked == [1]
+        assert sections.warning_block(ctx) is None and checked == [1, 1]
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·기준·수준별 지역, 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
 
 
 def test_typhoon_map() -> None:

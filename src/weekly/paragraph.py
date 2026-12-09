@@ -22,7 +22,7 @@ class Row:
 
 @dataclass(frozen=True)
 class Line:
-    """라벨 없이 그대로 싣는 줄 — 특보 종류별 머리줄과 발표기준처럼 줄 묶음을 나눌 때."""
+    """라벨 없이 그대로 싣는 줄 — 특보 종류별 머리줄처럼 줄 묶음을 나눌 때."""
     text: str
 
     def to_slack(self) -> str:

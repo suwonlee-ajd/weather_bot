@@ -145,11 +145,11 @@ def chart_block(ctx: Context) -> Block:
 def warning_block(ctx: Context) -> Block | None:
     """게시 시각에 육상 특보(예비특보 포함)가 있을 때만, 글만. 그 뒤 바뀐 특보는 따르지 않음.
 
-    대설만이 아니라 모든 종류(사용자 결정). 종류마다 머리줄 → 실린 수준의 발표기준 원문 → 수준별 지역(사용자 결정) —
-    순서는 기상청 표 그대로(종류 → 경보 → 주의보 → 예비). 예비특보는 주의보 이상을 예고하므로 주의보 기준을 붙임.
-    발표기준은 특보가 없는 주에도 받아 캐시와 견줌 — 주간 게시가 기준 갱신 확인을 겸함.
+    대설만이 아니라 모든 종류(사용자 결정). 종류마다 머리줄 → 수준별 지역 — 순서는 기상청 표 그대로(종류 → 경보 →
+    주의보 → 예비). 발표기준 원문은 싣지 않음(사용자 결정). 그래도 기준은 매번 받아 캐시와 견줌 — 주간 게시가 기준
+    갱신 확인을 겸함(사용자 요청).
     """
-    criteria = warning.criteria() or {}
+    warning.criteria()
     kinds: dict[str, dict[str, list[str]]] = {}
     for a in warning.fetch():
         if a.kind not in SEA_WARNINGS:
@@ -161,14 +161,9 @@ def warning_block(ctx: Context) -> Block | None:
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")
     for kind, levels in kinds.items():
         paragraph.line(bold(kind))
-        shown = {"주의보" if level == "예비특보" else level for level in levels}
-        for level, text in criteria.get(kind, {}).items():
-            if level in shown:
-                paragraph.line(f"   _{level} {text}_")
         for level, regions in levels.items():
             paragraph.add(level, " · ".join(regions))
-    source = f"{warning.SOURCE}·발표기준" if criteria else warning.SOURCE
-    return Block(paragraph, f"특보 · {source} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
+    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
 
 
 def _when(text: str) -> str:

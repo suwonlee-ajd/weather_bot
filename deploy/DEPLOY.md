@@ -163,8 +163,8 @@ journalctl -u weather-mention -f
 정리 타이머는 꼭 켬 — 주간 게시·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
 loguru 의 회전(gz 압축 + 90일 폐기)은 자정을 넘겨 도는 멘션 봇에만 일어나고,
 `weekly-weather.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
-90일 뒤 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 웨더아이 예상표 디스크
-캐시(`data/cache/`)는 지우지 않음 — 해마다 1KB 남짓이고, 지우면 다음 실행이 다시 받음.
+90일 뒤 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 디스크 캐시(`data/cache/` — 웨더아이
+예상표 · 특보 발표기준)는 지우지 않음 — 파일마다 몇 KB 이고, 지우면 다음 실행이 다시 받음.
 
 주간 게시를 수동으로 한 번 돌려보려면:
 
@@ -251,28 +251,42 @@ systemd 유닛이 등록돼 있으면(§3 · §3-A) 그 유닛을 켜고 끔. **
 
 ```bash
 cd ~/workspace/weather_bot
+git switch main                               # 되돌리기로 태그·커밋에 가 있었다면 main 으로 (이미 main 이면 그대로)
+grep ^version pyproject.toml                  # 올리기 전 버전 — 아래 «올릴 때» 를 이 다음 버전부터 봄
 git pull
-uv sync --frozen                              # uv.lock 이 바뀌었을 때만 실제로 설치함. 모델 extra 를 쓰면 --extra 도 매번 (§2)
-bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 띄워야 반영됨
-# deploy/*.service · *.timer 가 바뀌었을 때만 — 복사본을 systemd 가 읽음
-cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
 ```
 
-> **0.7.0 으로 올릴 때(채널 이름·실패 알림):** `.env` 의 `SLACK_CHANNEL_ID` 를 `SLACK_WEEKLY_CHANNEL` 로
-> 바꾸고(옛 이름도 당분간 읽지만 경고를 남김) `SLACK_ALERT_CHANNEL=C…` 를 추가함. 유닛 파일도 위처럼 다시 복사함.
+**버전마다 따로 할 일**(`.env` 키 이름 · 의존성 · 유닛 파일) — 방금 받은 [`CHANGELOG.md`](../CHANGELOG.md) 에서
+위 버전 다음부터 지금 버전까지의 «올릴 때» 를 모두 함. 재가동보다 먼저.
 
-> root 가 있는 서버라면 `sudo -u weather git pull` · `sudo systemctl restart` 로 읽음.
+```bash
+uv sync --frozen                              # uv.lock 이 바뀌었을 때만 실제로 설치함. 모델 extra 를 쓰면 --extra 도 매번 (§2)
+# deploy/*.service · *.timer 가 바뀌었을 때만 — 복사본을 systemd 가 읽음. 재가동보다 먼저
+cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
+bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 띄워야 반영됨
+```
+
+> root 가 있는 서버라면 git 은 `sudo -u weather git …`, systemctl 은 `sudo systemctl …` 로 읽음.
+> 유닛 파일은 §3 처럼 `sed` 까지 해서 복사함.
 
 주간 게시와 정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
 
 ### 되돌리기
 
+먼저 [`CHANGELOG.md`](../CHANGELOG.md) 에서 되돌릴 버전보다 새 버전들(지금 버전까지)의 «되돌릴 때» 를 봄 —
+옛 버전으로 checkout 하면 이 파일이 없거나 새 항목이 없으므로 그 전에 읽음(`git show main:CHANGELOG.md`).
+
 ```bash
-git log --oneline -5
-git checkout <직전 커밋>
+git log --oneline -5                             # 방금 pull 만 되돌리려면 그 앞 커밋 (pull 직후라면 ORIG_HEAD)
+git tag                                          # 버전 태그(v0.6.0 부터)
+git checkout <vX.Y.Z 또는 커밋>
 uv sync --frozen                                 # 모델 extra 를 쓰면 --extra 도 함께 (§2)
-systemctl --user restart weather-mention
+# «되돌릴 때» 의 .env 일은 여기서. 유닛은 되돌린 버전 것을 복사하고 reload
+cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
+bin/start.sh -r mention                          # 재시작 한도(10분에 5번)에 걸려 있어도 다시 띄움
 ```
+
+다시 올릴 때는 «코드 갱신» 그대로 — 그 안의 `git switch main` 이 태그·커밋에서 빠져나옴.
 
 ### 상태 확인
 
@@ -291,10 +305,13 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 ### 게시가 안 나갔을 때
 
+실패 알림(`SLACK_ALERT_CHANNEL`)이 왔다면 거기 오류 줄과 볼 명령이 있음. 로그 읽는 법은 [`docs/logging.md`](../docs/logging.md).
+
 1. `journalctl --user -u weather-weekly --since "1 week ago"` — 유닛이 뜨긴 했나
 2. 떴는데 실패했다면 `logs/.../weekly-weather.error.*.log` 에 이유가 있음
 3. `봇이 채널에 없습니다` → 해당 채널에서 `/invite @날씨 알리미`
-4. `기온을 얻지 못해` → 기상청 페이지 구조가 바뀌었을 수 있음.
+4. `환경변수 SLACK_WEEKLY_CHANNEL 가 필요합니다` → `.env` 키 이름([`CHANGELOG.md`](../CHANGELOG.md) 0.7.0 «올릴 때»)
+5. `기온을 얻지 못해` → 기상청 페이지 구조가 바뀌었을 수 있음.
    `LOG_LEVEL=DEBUG` 로 한 번 돌려 응답 크기를 봄(정상은 수십 KB)
 
 ## 참고

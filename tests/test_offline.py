@@ -2350,7 +2350,7 @@ def test_snow_text() -> None:
 
 
 def test_snow_weekly() -> None:
-    """주간 게시의 첫눈 덩어리 — 새 소식(최근 관측·아직인 곳의 눈 예보)이 있을 때만, «이번 주» 는 날씨 예보에서."""
+    """주간 게시의 눈 덩어리 — 새 소식(최근 관측·아직인 곳의 눈 예보)이 있을 때만, «이번 주» 는 날씨 예보에서."""
     from types import SimpleNamespace
 
     from src.season.snow import data as snow
@@ -2373,7 +2373,7 @@ def test_snow_weekly() -> None:
         text = block.paragraph.to_slack()
         assert "*서울* 11/26 (평년보다 6일 늦음)" in text and "눈" in text.split("이번 주 —")[1], text
         assert drawn == [days], drawn
-        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("눈 지도 · ")
+        assert block.attachment.filename == "snow-20261130.png" and block.credit.startswith("눈 현황 지도 · ")
         # 날씨 결과가 없으면 WeatherUnavailable — 영역 경계(pipeline._build)가 한 줄로 뺌
         try:
             themes.snow_block(weekly_ctx(week))
@@ -2384,7 +2384,10 @@ def test_snow_weekly() -> None:
         midweek = snow.Status(2026, {"서울": d(2026, 12, 1)})
         snow.fetch_status = lambda today, **_: midweek
         clear_week = [SimpleNamespace(date=d(2026, 12, 3), sky="맑음")]
-        assert themes.snow_block(weekly_ctx(week, d(2026, 12, 2), days=clear_week)) is not None
+        drawn.clear()
+        block = themes.snow_block(weekly_ctx(week, d(2026, 12, 2), days=clear_week))
+        # 눈 예보 없이 최근 관측만 — 글만, 지도는 그리지도 않음
+        assert block.attachment is None and block.credit.startswith("눈 · ") and drawn == [], (block, drawn)
         snow.fetch_status = lambda today, **_: status
         # 서울 관측 다다음 주 — 새 관측은 없지만 아직인 곳에 눈 예보가 있으면 계속, 눈 예보도 없으면 해당 없음
         later = weekly_ctx(d(2026, 12, 7), week, days=days)
@@ -2410,7 +2413,7 @@ def test_snow_weekly() -> None:
             pass
     finally:
         snow.fetch_status, snow_map.render_png = orig
-    print("[ok] 첫눈 주간 게시 — 새 소식이 있을 때만(기간 없음), 날씨 예보로 «이번 주», 지도 실패에도 글")
+    print("[ok] 눈 주간 게시 — 새 소식이 있을 때만(기간 없음), 날씨 예보로 «이번 주», 지도는 눈 예보가 있을 때만, 지도 실패에도 글")
 
 
 def test_snow_mention() -> None:
@@ -2446,7 +2449,7 @@ def test_snow_mention() -> None:
         overview = answer_mod.answer("<@U1> 첫눈 언제 와?", now)
         assert overview.text.startswith("*첫눈 현황* (11/25 기준 · 2026~27년 겨울)"), overview.text
         assert overview.image == b"PNG" and "*서울* 아직 (평년 11/20, 지난겨울 12/4)" in overview.text
-        assert (overview.slug, overview.title) == ("snow", "눈 지도")
+        assert (overview.slug, overview.title) == ("snow", "눈 현황 지도")
         assert "• 앞으로 7일 — 11/27(" in overview.text, overview.text
 
         busan = answer_mod.answer("<@U1> 부산 첫눈 왔어?", now)
@@ -2504,6 +2507,7 @@ def test_snow_render() -> None:
     assert '<span class="obs">11/26</span> <span class="gap">+6일</span>' in html_text
     assert "<b>서울</b> 11/26 (평년보다 6일 늦음)" in html_text and "눈 예보" in html_text
     assert "2026~27년 겨울" in html_text and html_text.count("울릉도") == 2   # 표 한 줄 + 상자 이름(점 라벨 없음)
+    assert "첫눈 관측 현황 —" in html_text and "올겨울 첫눈 관측" in html_text   # ❄️ 가 «지금 눈» 으로 읽히지 않게
     from src.season.blossom.map import INFO as BLOSSOM_MAP
     from src.season.foliage.map import INFO as FOLIAGE_MAP
     from src.season.snow.map import INFO as SNOW_MAP
@@ -2511,7 +2515,7 @@ def test_snow_render() -> None:
     cleanup = (pathlib.Path(__file__).resolve().parents[1] / "bin" / "cleanup.py").read_text(encoding="utf-8")
     assert all(f'"{m.slug}-*.png"' in cleanup for m in (FOLIAGE_MAP, SNOW_MAP, BLOSSOM_MAP, TYPHOON_MAP)), \
         "정리 패턴이 지도 이름과 다릅니다"
-    print("[ok] 눈 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
+    print("[ok] 눈 현황 지도 — 24곳 표 · 관측일·평년차 · 눈 예보")
 
 
 SUMMER_WEEK = dt.date(2027, 7, 19)

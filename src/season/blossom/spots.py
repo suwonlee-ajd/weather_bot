@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from src.season.places import Spot, spot
 
-# 라벨은 «도시 날짜» 라 이름만 적는 눈 지도보다 넓음 — 옆 라벨과 울릉도 상자를 피해 방향을 정함
+# 라벨은 «도시 날짜» 라 이름만 적는 눈 현황 지도보다 넓음 — 옆 라벨과 울릉도 상자를 피해 방향을 정함
 CITIES: tuple[Spot, ...] = (
     spot("춘천", "t"), spot("강릉", "t"), spot("서울"), spot("인천", "l"), spot("수원"), spot("서산", "l"),
     spot("청주", "t"), spot("안동"), spot("대전"), spot("포항"), spot("대구", "l"), spot("전주", "l"),

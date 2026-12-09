@@ -158,7 +158,7 @@ LOG_LEVEL=DEBUG .venv/bin/python -m src.query 부산
 ```
 data/img/weekly-weather-20260914.png   ← 우리가 만든 주간 카드
 data/img/foliage-20260914.png          ← 우리가 만든 단풍 지도 (단풍 소식이 있을 때만)
-data/img/snow-20261102.png             ← 우리가 만든 눈 지도 (눈 예보나 첫눈 관측 소식이 있을 때만)
+data/img/snow-20261102.png             ← 우리가 만든 눈 현황 지도 (눈 예보가 있을 때만)
 data/img/blossom-20260330.png          ← 우리가 만든 벚꽃 지도 (벚꽃 소식이 있을 때만)
 data/img/typhoon-20260831.png          ← 우리가 만든 태풍 예상 경로 지도 (태풍 문단이 실릴 때만)
 data/img/heat-20270719.png             ← 우리가 만든 더위 지도 (더위 소식이 있고 중기예보 도시별 값이 있을 때만)
@@ -180,7 +180,7 @@ data/cache/weatheri-blossom-2026.json  ← 웨더아이 벚꽃 예상표를 읽�
 
 | 상수 | 값 | 대상 |
 |---|---|---|
-| `retention.CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 눈 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
+| `retention.CARD_KEEP_DAYS` | `14` | `weekly-weather-*.png` 주간 카드, `foliage-*.png` 단풍 지도, `snow-*.png` 눈 현황 지도, `blossom-*.png` 벚꽃 지도, `typhoon-*.png` 태풍 예상 경로 지도, `heat-*.png` 더위 지도 |
 | `retention.CHART_KEEP_DAYS` | `30` | `surf_*.png` 일기도 |
 | `logsetup.RETENTION_DAYS` | `90` | `logs/` — 주간 게시·정리 로그는 이것만 지움(멘션 봇 로그는 loguru 도 지움) |
 

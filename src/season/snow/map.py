@@ -1,4 +1,4 @@
-"""눈 지도 — 계절관측 24곳의 올해 첫눈과 평년·지난겨울을 한 장에 그림. 눈 예보만으로도 띄워서 «첫눈» 이 아니라 «눈»."""
+"""눈 현황 지도 — 계절관측 24곳의 올해 첫눈과 평년·지난겨울을 한 장에 그림. 눈 예보만으로도 띄워서 «첫눈» 이 아니라 «눈»."""
 from __future__ import annotations
 
 import datetime as dt
@@ -13,7 +13,7 @@ from src.season.snow.stations import STATIONS, Station
 from src.season.snow.text import SOURCES, observed_line, season_text, week_line
 from src.season.weeks import week_end_of
 
-INFO = MapInfo("눈", "snow", "계절관측 24곳의 올해 첫눈과 평년·지난겨울 지도(기상청)")
+INFO = MapInfo("눈", "snow", "계절관측 24곳의 올해 첫눈과 평년·지난겨울 지도(기상청)", heading="눈 현황 지도")
 
 
 def _marker(x: float, y: float, seen: bool, r: float = 6.5) -> str:
@@ -65,12 +65,12 @@ def build_html(status: Status, week_start: dt.date, days: Sequence | None, span_
         for st in sorted(STATIONS, key=order)
     )
 
-    table = ("<table><caption>올해 옆 숫자는 평년과의 차이(+ 늦음)</caption>"
+    table = ("<table><caption>첫눈 관측 현황 — 올해 옆 숫자는 평년과의 차이(+ 늦음)</caption>"
              "<thead><tr><th>지점</th><th>올해</th><th>평년</th><th>지난겨울</th></tr></thead>"
              f"<tbody>{rows}</tbody></table>")
     lead = (("첫눈 관측", observed_line(status)), (span_label, week_line(status, days, said=said)))
     foot = f"{SOURCES} ({season_text(status)})<br>첫눈은 관측자가 눈으로 보고 정하며, 진눈깨비도 첫눈으로 칩니다."
-    key = legend(((_icon(True), "첫눈 관측"), (_icon(False), "아직")))
+    key = legend(((_icon(True), "올겨울 첫눈 관측"), (_icon(False), "아직")))
     return Card(INFO.title, week_start, lead, body(svg + key, table), foot).html(CSS)
 
 

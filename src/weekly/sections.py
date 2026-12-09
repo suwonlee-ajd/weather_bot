@@ -15,7 +15,6 @@ from src.common.config import Config
 from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
 from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
-from src.weekly import weather_map
 from src.weekly.card import render_png
 from src.weekly.forecast import WeekForecast, build_week
 from src.weekly.paragraph import Attachment, Block
@@ -128,15 +127,6 @@ def card_block(ctx: Context) -> Block | None:
     att = ctx.image("weekly-weather", f"이번 주 날씨 전망 ({week.area})", "이번 주 기온·강수 전망 요약 카드",
                     lambda: render_png(week, scale=ctx.scale))
     return Block(None, attachment=att) if att else None
-
-
-def map_block(ctx: Context) -> Block | None:
-    """요일별 도시 날씨 지도 — 그림뿐이라 못 그리면 영역째 빠짐. 동네예보는 그릴 수 있을 때만 받음(ctx.image 안)."""
-    days = ctx.forecast().days
-    info = weather_map.INFO
-    att = ctx.image(info.slug, info.title, info.alt,
-                    lambda: weather_map.render_png(weather_map.week_cells(days), ctx.week_start, scale=ctx.scale))
-    return Block(None, f"{info.title} · {weather_map.SOURCES}", att) if att else None
 
 
 def chart_block(ctx: Context) -> Block:

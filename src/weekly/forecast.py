@@ -48,7 +48,6 @@ class DayForecast:
     pop: int | None = None
     source: str = ""
     cities: dict[str, tuple[float, float]] = field(default_factory=dict)  # 도시 → (아침 최저, 낮 최고), 중기예보 날만
-    city_sky: dict[str, str] = field(default_factory=dict)                # 도시 → 하늘상태, 중기예보 날만
 
     @property
     def weekday_ko(self) -> str:
@@ -164,7 +163,7 @@ def _day(date: dt.date, raw: ScrapedDay, warnings: list[str]) -> DayForecast:
     cities = {name: (lo, hi) for name, (lo, hi) in raw.cities.items()
               if _valid(lo) is not None and _valid(hi) is not None}
     return DayForecast(date=date, tmin_lo=tmin_lo, tmin_hi=tmin_hi, tmax_lo=tmax_lo, tmax_hi=tmax_hi,
-                       sky=raw.sky, pop=pop, source=raw.source, cities=cities, city_sky=raw.city_sky)
+                       sky=raw.sky, pop=pop, source=raw.source, cities=cities)
 
 
 def _check_complete(days: list[DayForecast], today: dt.date) -> None:

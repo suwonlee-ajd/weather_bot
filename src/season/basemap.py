@@ -17,9 +17,7 @@ ASSET = Path(__file__).parent / "assets" / "korea_provinces.json"
 EMOJI_DIR = Path(__file__).parent / "assets" / "noto-emoji"
 EMOJI = {"maple": "emoji_u1f341.svg", "fallen": "emoji_u1f342.svg", "snow": "emoji_u2744.svg",   # 🍁 🍂 ❄️
          "blossom": "emoji_u1f338.svg",                                                          # 🌸
-         "hot": "emoji_u1f975.svg",                                                              # 🥵
-         "sun": "emoji_u2600.svg", "partly": "emoji_u26c5.svg", "cloud": "emoji_u2601.svg",      # ☀️ ⛅ ☁️
-         "rain": "emoji_u1f327.svg", "snowcloud": "emoji_u1f328.svg"}                            # 🌧️ 🌨️
+         "hot": "emoji_u1f975.svg"}                                                              # 🥵
 
 
 @dataclass(frozen=True)

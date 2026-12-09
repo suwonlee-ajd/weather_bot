@@ -1975,7 +1975,7 @@ def test_weekly_themes() -> None:
 
     autumn_ctx = weekly_ctx(d(2026, 10, 5), d(2026, 10, 2))
     spring_ctx = weekly_ctx(d(2026, 3, 23))
-    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]   # 기간 없이 늘 돎
+    assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "특보", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]   # 기간 없이 늘 돎
 
     orig = (foliage.fetch_snapshot, foliage_map.render_png, blossom.fetch_status, blossom.fetch_outlook,
             blossom_map.render_png)
@@ -2365,7 +2365,7 @@ def test_snow_weekly() -> None:
 
     from src.season.snow import data as snow
     from src.season.snow import map as snow_map
-    from src.weekly import pipeline, themes
+    from src.weekly import themes
     from src.weekly.sections import WeatherUnavailable
 
     d = dt.date
@@ -2377,7 +2377,6 @@ def test_snow_weekly() -> None:
     drawn: list = []
     snow_map.render_png = lambda st, start, days=(), **_: drawn.append(days) or b"PNG"
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         block = themes.snow_block(weekly_ctx(week, days=days))
         assert block.paragraph.title == "이번 주 눈" and [r.label for r in block.paragraph.rows] == ["첫눈 관측", "이번 주"]
         text = block.paragraph.to_slack()
@@ -2970,7 +2969,7 @@ def test_typhoon_weekly() -> None:
     from src.season.typhoon import data as typhoon
     from src.season.typhoon import map as typhoon_map
     from src.season.typhoon.data import TyphoonError, parse_track
-    from src.weekly import pipeline, themes
+    from src.weekly import themes
 
     week = dt.date(2019, 2, 18)
     days = [DayForecast(date=week)]
@@ -2996,7 +2995,6 @@ def test_typhoon_weekly() -> None:
     orig = (typhoon.fetch_active, typhoon_map.render_png)
     typhoon_map.render_png = fake_render
     try:
-        assert [s.name for s in pipeline.SECTIONS] == ["카드", "일기도", "벚꽃", "장마", "폭염", "태풍", "단풍", "눈"]
         # 기상청 목록이 비면 해당 없음 — 서술의 «태풍» 은 발생 가능성만 말하는 줄일 수 있음
         typhoon.fetch_active = lambda: []
         assert themes.typhoon_block(weekly_ctx(week, days=days, narratives=[notice])) is None
@@ -3108,6 +3106,44 @@ def test_warning() -> None:
     print("[ok] 특보 — 발효현황·발표기준 표 읽기, 수준은 머리줄로, 표가 없으면 오류")
 
 
+def test_warning_weekly() -> None:
+    """주간 «지금 기상특보» — 종류별 머리줄 + 실린 수준의 기준 + 수준별 지역, 해상 풍랑 뺌, 기준 확인은 늘."""
+    from bs4 import BeautifulSoup
+
+    from src.kma import warning
+    from src.weekly import sections
+
+    criteria = warning.parse_criteria(BeautifulSoup(CRITERIA_HTML, "lxml"))
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    ctx = weekly_ctx(dt.date(2026, 12, 7), dt.date(2026, 12, 8))
+    orig = (warning.fetch, warning.criteria)
+    try:
+        warning.fetch, warning.criteria = (lambda: alerts), (lambda: criteria)
+        block = sections.warning_block(ctx)
+        assert block.text.split("\n") == [
+            ":warning: *지금 기상특보*",
+            "*대설*",
+            "   _주의보 24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때_",     # 예비특보 → 주의보 기준
+            "   _경보 24시간 동안 내려 쌓인 눈의 양이 20cm 이상 예상될 때. 다만, 산지는 30cm 이상_",
+            "• 경보 — 강원도(고성군산지,인제군산지)",
+            "• 예비특보 — *12/9(수) 오전(06~12시)* 강원도(인제군평지),경상북도(봉화군산지)"
+            " · *12/8(화) 밤(18~24시)* 강원도(평창군산지,강릉시산지)",
+            "*강풍*",                                                          # 기준을 모르는 종류는 머리줄만
+            "• 주의보 — 서해5도(백령도.대청도)",
+        ], block.text
+        assert block.credit == "특보 · 기상청 기상특보 발효현황·발표기준 (12/8 07:50 기준)" and block.attachment is None
+        warning.criteria = lambda: None                 # 기준을 받지도 남기지도 못함 — 특보는 그대로 싣고 출처에서 뺌
+        block = sections.warning_block(ctx)
+        assert "_주의보" not in block.text and block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)"
+        checked = []
+        warning.criteria = lambda: checked.append(1)
+        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
+        assert sections.warning_block(ctx) is None and checked == [1]
+    finally:
+        warning.fetch, warning.criteria = orig
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·기준·수준별 지역, 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
+
+
 def test_typhoon_map() -> None:
     """태풍 예상 경로 지도 — 시각·중심기압 글자, 경로표에 있는 반경만 그리고 범례도 그만큼, 기압선은 일기도로."""
     from dataclasses import replace
@@ -3216,4 +3252,5 @@ if __name__ == "__main__":
     test_typhoon_weekly()
     test_typhoon_map()
     test_warning()
+    test_warning_weekly()
     print("\n전부 통과")

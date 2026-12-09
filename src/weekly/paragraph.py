@@ -20,16 +20,29 @@ class Row:
         return f"• {self.label} — {self.text}"
 
 
+@dataclass(frozen=True)
+class Line:
+    """라벨 없이 그대로 싣는 줄 — 특보 종류별 머리줄과 발표기준처럼 줄 묶음을 나눌 때."""
+    text: str
+
+    def to_slack(self) -> str:
+        return self.text
+
+
 @dataclass
 class Paragraph:
     title: str
     emoji: str = ""
-    rows: list[Row] = field(default_factory=list)
+    rows: list[Row | Line] = field(default_factory=list)
 
     def add(self, label: str, text: str | None) -> Paragraph:
         """내용이 비면 건너뜀 — 받지 못한 자료를 부르는 쪽마다 거르지 않게."""
         if text:
             self.rows.append(Row(label, text))
+        return self
+
+    def line(self, text: str) -> Paragraph:
+        self.rows.append(Line(text))
         return self
 
     @property

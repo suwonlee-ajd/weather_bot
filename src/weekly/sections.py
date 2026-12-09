@@ -13,11 +13,13 @@ from dataclasses import dataclass
 
 from src.common.config import Config
 from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
+from src.common.text import bold, short_date, short_day_label
+from src.kma import warning
 from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
 from src.weekly.card import render_png
 from src.weekly.forecast import WeekForecast, build_week
-from src.weekly.paragraph import Attachment, Block
+from src.weekly.paragraph import Attachment, Block, Paragraph
 from src.weekly.writer import write
 
 log = logging.getLogger(__name__)
@@ -26,6 +28,8 @@ log = logging.getLogger(__name__)
 SECTIONS_TIMEOUT_SEC = 300
 # 카드·지도 PNG 배율
 CARD_SCALE = 2
+# 특보 영역에서 뺄 해상 특보 — 바다 구역 이름만 길게 늘어섬
+SEA_WARNINGS = ("풍랑",)
 
 
 class WeatherUnavailable(RuntimeError):
@@ -109,8 +113,8 @@ class Section:
 def weather(ctx: Context) -> Weather:
     """ForecastError 는 그대로 올림 — 지어낸 날씨를 올리지 않게 게시를 건너뜀."""
     week = build_week(ctx.cfg, ctx.now, week_offset=ctx.week_offset)
-    for warning in week.warnings:
-        log.warning("예보 검증: %s", warning)
+    for problem in week.warnings:
+        log.warning("예보 검증: %s", problem)
     for n in week.narratives:
         stamp = f"{n.issued_at:%m/%d %H시}" if n.issued_at else "발표시각 미상"
         log.info("자료: %s (%s)", n.title, stamp)
@@ -136,3 +140,41 @@ def chart_block(ctx: Context) -> Block:
     att = Attachment(chart.png, chart.label, f"기상청 {chart.label}", filename=chart.filename,
                      keep_days=CHART_KEEP_DAYS, pattern=f"{PRODUCT}_*.png")
     return Block(None, f"{chart.label} · 기상청", att)
+
+
+def warning_block(ctx: Context) -> Block | None:
+    """게시 시각에 육상 특보(예비특보 포함)가 있을 때만, 글만. 그 뒤 바뀐 특보는 따르지 않음.
+
+    대설만이 아니라 모든 종류(사용자 결정). 종류마다 머리줄 → 실린 수준의 발표기준 원문 → 수준별 지역(사용자 결정) —
+    순서는 기상청 표 그대로(종류 → 경보 → 주의보 → 예비). 예비특보는 주의보 이상을 예고하므로 주의보 기준을 붙임.
+    발표기준은 특보가 없는 주에도 받아 캐시와 견줌 — 주간 게시가 기준 갱신 확인을 겸함.
+    """
+    criteria = warning.criteria() or {}
+    kinds: dict[str, dict[str, list[str]]] = {}
+    for a in warning.fetch():
+        if a.kind not in SEA_WARNINGS:
+            ahead = a.level == "예비"
+            kinds.setdefault(a.kind, {}).setdefault("예비특보" if ahead else a.level, []).append(
+                f"{_when(a.starts)} {a.region}" if ahead else a.region)
+    if not kinds:
+        return None
+    paragraph = Paragraph("지금 기상특보", emoji=":warning:")
+    for kind, levels in kinds.items():
+        paragraph.line(bold(kind))
+        shown = {"주의보" if level == "예비특보" else level for level in levels}
+        for level, text in criteria.get(kind, {}).items():
+            if level in shown:
+                paragraph.line(f"   _{level} {text}_")
+        for level, regions in levels.items():
+            paragraph.add(level, " · ".join(regions))
+    source = f"{warning.SOURCE}·발표기준" if criteria else warning.SOURCE
+    return Block(paragraph, f"특보 · {source} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
+
+
+def _when(text: str) -> str:
+    """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
+    try:
+        day = dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return text
+    return bold(f"{short_day_label(day)} {text[10:].strip()}".strip())

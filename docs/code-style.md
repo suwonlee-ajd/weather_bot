@@ -55,7 +55,7 @@
 | `kma/` | 기상청 수집 (광역 · 동네 · 전망 · 일기도 · 특보) | `common` |
 | `season/` | 단풍 · 첫눈 · 벚꽃 · 장마 · 더위 · 태풍 자료와 문장 · 지도 | `common` |
 | `advice/` | 수치에서 생활 조언 | (없음) |
-| `weekly/` | 주간 게시 — 헬스체크 · 영역 동시 실행·종합 · 날씨·카드·일기도 영역 · 철 소식·태풍 영역 | `common` · `kma` · `season` · `advice` |
+| `weekly/` | 주간 게시 — 헬스체크 · 영역 동시 실행·종합 · 날씨·카드·일기도·특보 영역 · 철 소식·태풍 영역 | `common` · `kma` · `season` · `advice` |
 | `mention/` | 멘션 봇 | `common` · `kma` · `season` · `advice` |
 | `query/` | 조회 CLI (게시 없이 결과만) | `common` · `kma` · `season` |
 

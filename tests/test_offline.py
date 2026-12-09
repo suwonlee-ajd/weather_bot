@@ -3050,6 +3050,64 @@ def test_typhoon_weekly() -> None:
     print("[ok] 태풍 주간 게시 — 예보관이 말하고 진행 중일 때만, 이번 주 안의 예상, 본문과 안 겹치는 인용, 실패엔 서술만")
 
 
+WARNING_HTML = """<table class="table-col whitespaced" id="current-warnings"><thead><tr><th>특보</th></tr></thead><tbody>
+<tr data-type="S"><td>대설</td><td><span class="lev2">경보</span></td><td class="txt-left">강원도(고성군산지,인제군산지)</td>
+  <td>2026-12-08 18:00</td><td>2026-12-08 18:00</td><td></td></tr>
+<tr><td>대설</td><td><span>예비</span></td><td>강원도(인제군평지),경상북도(봉화군산지)</td>
+  <td>2026-12-08 16:00</td><td>2026-12-09 오전(06~12시)</td><td></td></tr>
+<tr><td>대설</td><td><span>예비</span></td><td>강원도(평창군산지,강릉시산지)</td>
+  <td>2026-12-08 08:30</td><td>2026-12-08 밤(18~24시)</td><td></td></tr>
+<tr><td>풍랑</td><td><span>주의보</span></td><td>제주도먼바다(제주도남서쪽안쪽먼바다)</td>
+  <td>2026-12-07 08:00</td><td>2026-12-07 10:00</td><td>9일 오전(09시 ~ 12시)</td></tr>
+<tr><td>강풍</td><td><span>주의보</span></td><td>서해5도(백령도.대청도)</td>
+  <td>2026-12-08 03:00</td><td>2026-12-08 03:00</td><td>8일 밤(21시~24시)</td></tr>
+</tbody></table>"""
+# 발표기준 표 둘 — 머리줄로 수준을 읽음(중대경보가 붙은 표), <br> 은 띄어쓰기, «-»·빈 칸은 그 수준 없음
+CRITERIA_HTML = """<table><thead><tr><th>종류</th><th>주의보</th><th>경보</th></tr></thead><tbody>
+<tr><td scope="row">대설</td><td>24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때</td>
+  <td>24시간 동안 내려 쌓인 눈의 양이 20cm 이상 예상될 때.<br> 다만, 산지는 30cm 이상</td></tr>
+<tr><td scope="row">황사</td><td>-</td><td>PM-10 800㎍/㎥ 이상이 2시간 이상</td></tr>
+</tbody></table>
+<table><thead><tr><th>종류</th><th>주의보</th><th>경보</th><th>중대경보</th></tr></thead><tbody>
+<tr><td>폭염</td><td>체감 33℃</td><td>체감 35℃</td><td>체감 38℃</td></tr>
+<tr><td>열대야</td><td>밤 최저기온 기준 이상</td><td></td><td></td></tr>
+</tbody></table>"""
+
+
+def test_warning() -> None:
+    """특보 — 발효현황 표와 발표기준 표 읽기(머리줄로 수준, «-»·빈 칸은 없는 수준), 표가 없으면 ScrapeError."""
+    from bs4 import BeautifulSoup
+
+    from src.kma import warning
+    from src.kma.page import ScrapeError
+
+    criteria = warning.parse_criteria(BeautifulSoup(CRITERIA_HTML, "lxml"))
+    assert criteria == {
+        "대설": {"주의보": "24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때",
+                 "경보": "24시간 동안 내려 쌓인 눈의 양이 20cm 이상 예상될 때. 다만, 산지는 30cm 이상"},
+        "황사": {"경보": "PM-10 800㎍/㎥ 이상이 2시간 이상"},
+        "폭염": {"주의보": "체감 33℃", "경보": "체감 35℃", "중대경보": "체감 38℃"},
+        "열대야": {"주의보": "밤 최저기온 기준 이상"},
+    }, criteria
+    try:
+        warning.parse_criteria(BeautifulSoup("<p>점검 중</p>", "lxml"))
+        raise AssertionError("기준 표가 없는데 통과했습니다")
+    except ScrapeError:
+        pass
+
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    assert [(a.kind, a.level) for a in alerts] == [("대설", "경보"), ("대설", "예비"), ("대설", "예비"),
+                                                   ("풍랑", "주의보"), ("강풍", "주의보")]
+    empty = '<table id="current-warnings"><tbody><tr><td colspan="6">발효 중인 특보가 없습니다</td></tr></tbody></table>'
+    assert warning.parse(BeautifulSoup(empty, "lxml")) == []
+    try:
+        warning.parse(BeautifulSoup("<p>점검 중</p>", "lxml"))
+        raise AssertionError("표가 없는데 통과했습니다")
+    except ScrapeError:
+        pass
+    print("[ok] 특보 — 발효현황·발표기준 표 읽기, 수준은 머리줄로, 표가 없으면 오류")
+
+
 def test_typhoon_map() -> None:
     """태풍 예상 경로 지도 — 시각·중심기압 글자, 경로표에 있는 반경만 그리고 범례도 그만큼, 기압선은 일기도로."""
     from dataclasses import replace
@@ -3157,4 +3215,5 @@ if __name__ == "__main__":
     test_typhoon_parse()
     test_typhoon_weekly()
     test_typhoon_map()
+    test_warning()
     print("\n전부 통과")

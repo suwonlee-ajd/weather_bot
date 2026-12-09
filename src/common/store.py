@@ -64,7 +64,7 @@ def refreshed(name: str, produce: Callable[[], dict], *, errors: tuple[type[Exce
         log.warning("디스크 캐시를 읽지 못했습니다 — %s: %s", path, exc)
         old = None
     if new != old:
-        if old:     # 처음 남길 때는 바뀐 것이 아님
+        if isinstance(old, dict):     # 처음 남길 때나 손으로 깨뜨린 파일(JSON 배열 등)은 견주지 않고 덮어씀
             changed = sorted(k for k in new.keys() | old.keys() if new.get(k) != old.get(k))
             log.warning("%s 가 바뀌어 새로 남깁니다 — %s", name, ", ".join(changed))
         _write(path, new)

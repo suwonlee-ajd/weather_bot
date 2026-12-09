@@ -38,14 +38,11 @@ RAIN_WORDS = ("비", "소나기", "빗방울")   # '빗방울' 처럼 약한 표
 
 def _sky_from_line(text: str) -> str | None:
     rain, snow = any(w in text for w in RAIN_WORDS), "눈" in text
-    if rain or snow:
-        base = next((SKY_CANON[w] for w in SKY_WORDS if w in text), "흐림")
-        # «비(강원산지 비 또는 눈)» 처럼 섞이면 중기예보와 같은 «비/눈» — 첫눈은 이것으로 눈 예보를 셈
-        return f"{base}, {'비/눈' if rain and snow else '눈' if snow else '비'}"
-    for word in SKY_WORDS:
-        if word in text:
-            return SKY_CANON[word]
-    return None
+    base = next((SKY_CANON[w] for w in SKY_WORDS if w in text), None)
+    if not (rain or snow):
+        return base
+    # «비(강원산지 비 또는 눈)» 처럼 섞이면 중기예보와 같은 «비/눈» — 첫눈은 이것으로 눈 예보를 셈
+    return f"{base or '흐림'}, {'비/눈' if rain and snow else '눈' if snow else '비'}"
 
 
 def _line_dates(m: re.Match, ref: dt.date) -> list[dt.date]:

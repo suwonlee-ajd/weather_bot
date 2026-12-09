@@ -3,7 +3,7 @@
 발효현황  «기상특보» 화면이 불러 그리는 조각. 표(#current-warnings) 한 줄이 특보 하나:
           특보 · 수준(경보/주의보/예비) · 해당지역 · 발표시각 · 발효시각 · 해제예고
 발표기준  «기상특보 발표기준» 화면의 표 둘(호우·대설·태풍 등 / 폭염·열대야). 드물게 바뀜 — 주간 게시마다 다시 받아
-          DATA_DIR/cache/warning-criteria.json 과 견주고 바뀌었으면 덮어씀. 못 받으면 남긴 것을 씀
+          DATA_DIR/cache/warning-criteria.json 과 견주고 바뀌었으면 덮어씀. 못 받은 주는 그대로 둠
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def parse_criteria(soup: BeautifulSoup) -> Criteria:
     return criteria
 
 
-def criteria(timeout: float = TIMEOUT_SEC) -> Criteria | None:
-    """늘 다시 받아 남긴 것과 견줌(바뀌면 덮어쓰고 로그). 못 받으면 남긴 것, 그것도 없으면 None."""
-    return refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)),
-                     errors=(requests.RequestException, ScrapeError))
+def criteria(timeout: float = TIMEOUT_SEC) -> None:
+    """늘 다시 받아 남긴 것과 견줌(바뀌면 덮어쓰고 로그). 못 받으면 그대로 둠."""
+    refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)),
+              errors=(requests.RequestException, ScrapeError))

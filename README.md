@@ -229,6 +229,7 @@ src/query/      조회 CLI (게시 없이 결과만) — 날씨·인자(week) ·
 bin/            멘션 봇·타이머 켜고 끄기(start.sh · stop.sh) · data/ · logs/ 정리(cleanup.py, --dry-run 먼저)
 deploy/         systemd 유닛(실패 알림 weather-alert@ 포함) · 실행 스크립트 · 배포 가이드
 docs/           예보 자료 구조 · 로그 · 문체 기준 · 코드 스타일
+CHANGELOG.md    버전별 변경 · 서버에 올릴 때 할 일
 tests/          토큰 없이 도는 검증(test_offline.py) · 슬랙·기상청·Chromium 점검(check_credentials.py)
 ```
 
@@ -244,6 +245,11 @@ uv run ruff check src tests bin
 
 이슈와 풀 리퀘스트를 환영함. 기상청 페이지 구조가 바뀌어 파싱이 깨졌다면
 `LOG_LEVEL=DEBUG` 로 한 번 돌린 로그(응답 크기·URL)를 함께 올려 주면 빨리 고칠 수 있음.
+
+## 변경 이력
+
+버전별 변경과 서버에 올릴 때 할 일은 [`CHANGELOG.md`](CHANGELOG.md). 버전마다 `vX.Y.Z` 태그가 있음(0.6.0 부터) —
+올리는 절차는 [`deploy/DEPLOY.md`](deploy/DEPLOY.md) «코드 갱신».
 
 ## 남은 작업
 

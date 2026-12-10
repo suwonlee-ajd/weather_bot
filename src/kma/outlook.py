@@ -30,7 +30,7 @@ REGION_ALIAS = {
     "영동": "강원도 영동",
     "충남": "대전ㆍ세종ㆍ충청남도",
     "충북": "충청북도",
-    "전남": "광주ㆍ전라남도",
+    "전남": "전남광주통합시",           # 2026-07-01 광주·전남 통합 뒤의 표기
     "전북": "전북자치도",
     "경남": "부산ㆍ울산ㆍ경상남도",
     "경북": "대구ㆍ경상북도",
@@ -98,13 +98,17 @@ def _clean(text: str | None) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _index(body: ET.Element, region_tag: str, region: str) -> int:
+    """지역 이름의 차례. 이름은 앞뒤 공백째 옴. 없으면 오류 — 전국 값을 그 지역 것처럼 보이지 않게(이름이 바뀌었을 수 있음)."""
+    names = [_clean(e.text) for e in body.iter(region_tag)]
+    if region not in names:
+        raise OutlookError(f"1개월 전망 {region_tag} 에 «{region}» 이 없습니다 (지역 이름이 바뀌었을 수 있음): {names}")
+    return names.index(region)
+
+
 def _odds(body: ET.Element, prefix: str, region_tag: str, region: str) -> tuple[int, int, int]:
     """같은 태그가 지역 수만큼 반복돼 순서로 짚음. body 아래가 한 겹 더 중첩돼 iter 로 찾음."""
-    names = [e.text for e in body.iter(region_tag)]
-    try:
-        idx = names.index(region)
-    except ValueError:
-        idx = 0
+    idx = _index(body, region_tag, region)
     out = []
     for suffix in ("minVal", "similarVal", "maxVal"):
         vals = [e.text for e in body.iter(f"{prefix}_{suffix}")]
@@ -125,8 +129,7 @@ def fetch_outlook(region_key: str = "전국", now: dt.datetime | None = None) ->
             raise OutlookError("1개월 전망 구조가 바뀌었습니다.")
 
         target = REGION_ALIAS.get(region_key, REGION_ALIAS["전국"])
-        ta_names = [e.text for e in body.iter("local_ta_name")]
-        idx = ta_names.index(target) if target in ta_names else 0
+        idx = _index(body, "local_ta_name", target)
 
         weeks: list[WeekOutlook] = []
         for n in range(1, 5):

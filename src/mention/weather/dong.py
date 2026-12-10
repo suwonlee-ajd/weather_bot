@@ -11,6 +11,7 @@ from src.mention.foliage.note import _foliage_note
 from src.mention.parse import DONG_MAX_DAYS
 from src.mention.snow.note import _snow_note
 from src.mention.texts import NO_EMOJI, help_text, self_mention, sky_emoji
+from src.mention.warning.note import _warning_note
 
 log = logging.getLogger("weather-mention")
 
@@ -64,8 +65,8 @@ def _forecast_lines(fc, summary: list) -> list[str]:
 
 
 def _dong_reply(zone: str, name: str, days: int = 4, start: dt.date | None = None,
-                *, today: dt.date | None = None) -> str:
-    """동·시도 단위 동네예보. today 를 주면 끝에 단풍·첫눈 한 줄."""
+                *, now: dt.datetime | None = None) -> str:
+    """동·시도 단위 동네예보. now 를 주면 끝에 특보·단풍·첫눈 한 줄."""
     try:
         fc = fetch_dong(zone, name)
     except DongError as exc:
@@ -88,9 +89,10 @@ def _dong_reply(zone: str, name: str, days: int = 4, start: dt.date | None = Non
     if len(summary) > 1 and summary[-1][0] == available[-1][0]:
         lines.append(f"_더 먼 날이 필요하시면 광역 구역으로 불러 주세요 (최대 10일). "
                      f"예: {self_mention()} 수도권_")
-    if today is not None:
-        lines += _foliage_note(zone, summary[0][0], summary[-1][0], today)
-        lines += _snow_note(zone, [(row[0], row[3]) for row in summary], today)
+    if now is not None:
+        lines += _warning_note(name, now)
+        lines += _foliage_note(zone, summary[0][0], summary[-1][0], now.date())
+        lines += _snow_note(zone, [(row[0], row[3]) for row in summary], now.date())
     return "\n".join(lines)
 
 

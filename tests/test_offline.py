@@ -300,23 +300,26 @@ def test_topic_advice() -> None:
 
 
 def _quiet_season_notes() -> tuple:
-    """날씨 답 끝의 단풍·첫눈 한 줄이 기상청을 부르지 않게 — 기간 없이 답마다 자료를 보므로 늘 바꿔 둠.
+    """날씨 답 끝의 특보·단풍·첫눈 한 줄이 기상청을 부르지 않게 — 기간 없이 답마다 자료를 보므로 늘 바꿔 둠.
 
-    돌려줄 원래 함수(단풍, 첫눈)를 반환함. 단풍은 철 밖, 첫눈은 관측도 눈 예보도 없는 자료."""
+    돌려줄 원래 함수(단풍, 첫눈, 특보)를 반환함. 단풍은 철 밖, 첫눈은 관측도 눈 예보도 없는 자료, 특보는 없음."""
     import src.season.foliage.data as foliage_mod
+    from src.kma import warning
     from src.season.snow import data as snow
 
-    orig = (foliage_mod.fetch_snapshot, snow.fetch_status)
+    orig = (foliage_mod.fetch_snapshot, snow.fetch_status, warning.current)
     foliage_mod.fetch_snapshot = lambda today, **k: fake_snapshot(in_service=False, outlook=False)
     snow.fetch_status = lambda today, **_: snow.Status(snow.season_year(today))
+    warning.current = lambda now, **_: (now, [])
     return orig
 
 
 def _restore_season_notes(orig: tuple) -> None:
     import src.season.foliage.data as foliage_mod
+    from src.kma import warning
     from src.season.snow import data as snow
 
-    foliage_mod.fetch_snapshot, snow.fetch_status = orig
+    foliage_mod.fetch_snapshot, snow.fetch_status, warning.current = orig
 
 
 def test_cache_shared_across_spans() -> None:
@@ -1278,6 +1281,7 @@ def test_foliage_in_weather() -> None:
     import src.mention.weather.dong as dong
     import src.season.foliage.data as foliage_mod
     from src.common.cache import clear
+    from src.kma import warning
     from src.kma.page import Scrape, ScrapedDay
     from src.season.foliage.data import FoliageError
     from src.season.snow import data as snow
@@ -1306,8 +1310,9 @@ def test_foliage_in_weather() -> None:
     wide = {"제주": ("5000000000", "제주특별자치도"), "서울": ("1100000000", "서울특별시")}
     snaps_base = [now.date()]
     orig = (foliage_mod.fetch_snapshot, dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide,
-            snow.fetch_status)
+            snow.fetch_status, warning.current)
     snow.fetch_status = lambda day: snow.Status(day.year)   # 날씨 답마다 첫눈 한 줄을 봄(기간 없음)
+    warning.current = lambda now_, **_: (now_, [])          # 특보 한 줄도 — 기상청을 부르지 않게
     foliage_mod.fetch_snapshot = fake_snap
     dong.fetch_dong = fake_dong
     forecast.scrape_range = fake_scrape
@@ -1357,7 +1362,7 @@ def test_foliage_in_weather() -> None:
         assert "설악산 아래" in ask("설악산") and "단풍 —" not in ask("설악산")
     finally:
         (foliage_mod.fetch_snapshot, dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide,
-         snow.fetch_status) = orig
+         snow.fetch_status, warning.current) = orig
         clear()
     print("[ok] 날씨 속 단풍 — 산 이름은 산 날씨와 단풍, 지역 날씨는 그 지역 산 한 줄")
 
@@ -3211,6 +3216,58 @@ def test_warning_mention() -> None:
     print("[ok] 특보 멘션 — 전국·구역·도시·종류(여럿), 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각")
 
 
+def test_warning_note() -> None:
+    """날씨 답 끝의 특보 한 줄 — 그 구역 육상 특보만(풍랑 빼고), 동네는 시도의 구역, 없거나 못 받으면 빠짐."""
+    import requests
+    from bs4 import BeautifulSoup
+
+    import src.mention.answer as answer_mod
+    import src.mention.forecast as forecast
+    from src.common.cache import clear
+    from src.kma import warning
+    from src.kma.page import Narrative, Scrape, ScrapedDay
+    from src.kma.regions import region_by_key
+    from src.mention.warning.note import _warning_note
+
+    now = dt.datetime(2026, 12, 8, 9, 30, tzinfo=KST)
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+
+    def fake_scrape(now_, start, span, region):
+        days = {d: ScrapedDay(d, -5.0, 0.0, 3.0, 6.0, "맑음", 10, "중기예보")
+                for d in (start + dt.timedelta(days=i) for i in range(span))}
+        return Scrape(days=days, narratives=[Narrative("중기예보", "", None, [])])
+
+    orig = (forecast.scrape_range, answer_mod.find_wide, *_quiet_season_notes())
+    forecast.scrape_range = fake_scrape
+    answer_mod.find_wide = lambda q: None
+    warning.current = lambda now_, **_: (now, alerts)              # 받은 시각은 09:30
+    try:
+        clear()
+        gangwon = _warning_note(region_by_key("강원"), now + dt.timedelta(minutes=3))
+        assert gangwon[1] == (":warning: *지금 강원 특보* — *대설경보* · 대설 예비특보 *12/9(수) 오전(06~12시)* · "
+                              "대설 예비특보 *12/8(화) 밤(18~24시)*"), gangwon
+        assert "12/8 09:30 기준" in gangwon[2] and " 강원 특보`" in gangwon[2], gangwon
+        assert _warning_note(region_by_key("영동"), now)[1].startswith(":warning: *지금 강원 특보*")
+        assert "*강풍주의보*" in _warning_note(region_by_key("수도권"), now)[1]      # 서해5도
+        assert _warning_note(region_by_key("제주"), now) == []                     # 풍랑뿐 — 바다는 뺌
+        assert _warning_note(region_by_key("충북"), now) == []
+        # 동네는 시도(첫 낱말)의 구역 — 충북 영동군은 강원 영동이 아님
+        assert _warning_note("서울특별시 강남구 역삼1동", now)[1].startswith(":warning: *지금 서울·인천·경기 특보*")
+        assert _warning_note("강원특별자치도 인제군 인제읍", now)[1].startswith(":warning: *지금 강원 특보*")
+        assert _warning_note("충청북도 영동군 영동읍", now) == []
+        assert ":warning: *지금 강원 특보*" in answer_mod.build_reply("<@U1> 강원 날씨", now)
+
+        warning.current = lambda now_, **_: (_ for _ in ()).throw(requests.ConnectionError("down"))
+        assert _warning_note(region_by_key("강원"), now) == []
+        failed = answer_mod.build_reply("<@U1> 강원 날씨", now)
+        assert "*강원*" in failed and ":warning:" not in failed, failed                # 못 받아도 날씨는 답함
+    finally:
+        forecast.scrape_range, answer_mod.find_wide = orig[:2]
+        _restore_season_notes(orig[2:])
+        clear()
+    print("[ok] 날씨 속 특보 — 그 구역 육상 특보 한 줄(풍랑 빼고), 동네는 시도의 구역, 없거나 못 받으면 빠짐")
+
+
 def test_typhoon_map() -> None:
     """태풍 예상 경로 지도 — 시각·중심기압 글자, 경로표에 있는 반경만 그리고 범례도 그만큼, 기압선은 일기도로."""
     from dataclasses import replace
@@ -3321,4 +3378,5 @@ if __name__ == "__main__":
     test_warning()
     test_warning_weekly()
     test_warning_mention()
+    test_warning_note()
     print("\n전부 통과")

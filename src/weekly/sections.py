@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import Future
 from dataclasses import dataclass
 
@@ -148,7 +148,15 @@ def warning_block(ctx: Context) -> Block | None:
     갱신 확인을 겸함(사용자 요청).
     """
     warning.criteria()
-    kinds = warning.grouped(a for a in warning.fetch() if a.kind not in warning.SEA_WARNINGS)
+    paragraph = warning_paragraph(warning.fetch())
+    if paragraph is None:
+        return None
+    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
+
+
+def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
+    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 없으면 None. 매일 특보 게시(weekly/daily)도 씀."""
+    kinds = warning.grouped(a for a in alerts if a.kind not in warning.SEA_WARNINGS)
     if not kinds:
         return None
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")
@@ -156,4 +164,4 @@ def warning_block(ctx: Context) -> Block | None:
         paragraph.line(bold(kind))
         for level, regions in levels.items():
             paragraph.add(level, " · ".join(regions))
-    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
+    return paragraph

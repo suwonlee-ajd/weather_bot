@@ -1,7 +1,7 @@
 # weather-bot — 주간 날씨 슬랙 봇
 
 기상청 공개 예보로 **매주 월요일 아침 이번 주 날씨를 슬랙 채널에 올리고**, 멘션으로 물으면
-지역·동네·산의 날씨와 단풍·첫눈 소식을 답하는 봇.
+지역·동네·산의 날씨와 단풍·첫눈 소식, 지금 발효 중인 기상특보를 답하는 봇.
 
 - **API 키 없이 동작함.** 기상청 날씨누리의 공개 페이지를 읽음. 필수 자격증명은 슬랙 봇 토큰 하나.
 - **지어낸 날씨를 올리지 않음.** 기온은 기상청 수치 그대로, 서술은 예보관 원문을 인용하고, 수집이 실패하면 게시를 건너뜀.
@@ -56,6 +56,7 @@ _단풍 지도 · 현황 기상청 날씨누리 · 예상 웨더아이(9/4 발�
 | `@날씨 알리미 주말 지리산 등산` | 산 아래 마을 동네예보 + 단풍철이면 그 산의 단풍 |
 | `@날씨 알리미 단풍 어디까지 왔어` | 21개 명산 단풍 지도 |
 | `@날씨 알리미 첫눈 언제 와` · `@날씨 알리미 서울 첫눈` | 24곳 눈 현황 지도 · 지점별 첫눈 관측과 평년 |
+| `@날씨 알리미 특보` · `@날씨 알리미 강원 대설특보` | 지금 발효 중인 특보·예비특보 — 구역·종류를 말하면 그것만 (풍랑은 물을 때만) |
 | `@날씨 알리미 다음 달` | 1개월 전망 (주 단위 확률) |
 | `@날씨 알리미 우산 챙길까` | 물은 것(우산·옷차림·야외 등)에 맞춘 조언 |
 
@@ -211,7 +212,7 @@ src/common/     설정(config) · 로그(logsetup) · 캐시(메모리 cache · 
                 · 날짜·기온 표기(text) · HTML → PNG(browser) · 실패 알림(alert)
 src/kma/        기상청 수집 — 받기·공통 파싱(page) · 광역 구역(regions) · 통보문(notice) · 중기예보(mid_term)
                 · 분포도 격자 읽기(grid) · 합치기(scrape) · 동네예보(dong_zone · dong_forecast)
-                · 1개월 전망(outlook) · 일기도(chart)
+                · 1개월 전망(outlook) · 일기도(chart) · 기상특보 발효현황·발표기준(warning)
 src/season/     철 소식 자료 — 주제마다 자료(data) · 문장(text) · 지도(map)
                 · 단풍(foliage/ + 명산 mountains) · 첫눈(snow/ + 관측 지점 stations) · 벚꽃(blossom/ + 도시 spots)
                 · 장마(monsoon/ data · text, 지도 없음) · 더위(heat/ + 도시 cities) — 둘 다 그 주 예보에서 읽음
@@ -226,7 +227,7 @@ src/weekly/     주간 게시 — 진입점(post) · 헬스체크(health) · 영
 src/mention/    멘션 봇 — 슬랙 연결(bot) · 답 고르기(answer) · 질문 해석(parse) · 문구(texts)
                 · 답의 꼴(reply) · 광역 예보 캐시(forecast)
                 · 날씨 답(weather/ 광역 region · 동네 dong) · 단풍 답(foliage/ reply · note)
-                · 첫눈 답(snow/ reply · note) — reply 는 단독 답, note 는 날씨 답 끝의 한 줄
+                · 첫눈 답(snow/ reply · note) · 특보 답(warning/ reply) — reply 는 단독 답, note 는 날씨 답 끝의 한 줄
 src/query/      조회 CLI (게시 없이 결과만) — 날씨·인자(week) · 단풍·첫눈(season)
 bin/            멘션 봇·타이머 켜고 끄기(start.sh · stop.sh) · data/ · logs/ 정리(cleanup.py, --dry-run 먼저)
 deploy/         systemd 유닛(실패 알림 weather-alert@ 포함) · 실행 스크립트 · 배포 가이드

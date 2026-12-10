@@ -8,8 +8,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import requests
 from bs4 import BeautifulSoup
@@ -23,8 +24,24 @@ CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
 
-# 지역이 바다 구역(«동해중부앞바다(…)») 이름만 길게 늘어섬 — 주간 특보 영역은 뺌
+KINDS = ("강풍", "풍랑", "호우", "대설", "건조", "폭풍해일", "지진해일", "한파", "태풍", "황사", "폭염")
+# 지역이 바다 구역(«동해중부앞바다(…)») — 이름만 길게 늘어서 따로 묻지 않으면 빼고, 육지 지역으로 거르지 않음
 SEA_WARNINGS = ("풍랑",)
+# 구역 키 → 특보 지역의 시도 머리(괄호 앞)에 든 말. «경기도(광주시)» 가 광주·전남에 걸리지 않게 머리만 봄
+# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요
+PROVINCES = {
+    "수도권": ("서울", "인천", "경기", "서해5도"),
+    "강원": ("강원",),
+    "충남": ("충청남", "충남", "대전", "세종"),
+    "충북": ("충청북", "충북"),
+    "전남": ("전라남", "전남", "광주"),
+    "전북": ("전라북", "전북"),
+    "경남": ("경상남", "경남", "부산", "울산"),
+    "경북": ("경상북", "경북", "대구", "울릉도"),
+    "제주": ("제주",),
+}
+# 지역 칸 하나에 시도 여럿 — «강원도(화천군,인제군평지),경상북도(봉화군산지)»
+_PART_RE = re.compile(r"[^,()]+(?:\([^)]*\))?")
 
 # 종류 → 수준 → 기준 원문. «대설» → {«주의보»: «24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때», «경보»: …}
 Criteria = dict[str, dict[str, str]]
@@ -52,6 +69,19 @@ def parse(soup: BeautifulSoup) -> list[Alert]:
 
 def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
     return parse(_get_soup(URL, timeout=timeout))
+
+
+def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
+    """구역(regions 키)에 걸린 특보만, 지역 칸도 그 구역 시도만 남김. 모르는 키(전국)는 그대로."""
+    words = PROVINCES.get(key)
+    if words is None:
+        return list(alerts)
+    kept = []
+    for a in alerts:
+        parts = [p.strip() for p in _PART_RE.findall(a.region) if any(w in p.split("(")[0] for w in words)]
+        if parts:
+            kept.append(replace(a, region=",".join(parts)))
+    return kept
 
 
 def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:

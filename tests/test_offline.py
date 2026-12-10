@@ -3146,6 +3146,60 @@ def test_warning_weekly() -> None:
     print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
 
 
+def test_warning_mention() -> None:
+    """특보 멘션 — 전국·구역·도시·종류로 거름, 시도 여럿인 지역 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로."""
+    import requests
+    from bs4 import BeautifulSoup
+
+    import src.mention.answer as answer_mod
+    from src.common.cache import clear
+    from src.kma import warning
+    from src.mention.warning.reply import warning_theme
+
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    now = dt.datetime(2026, 12, 8, 9, 30, tzinfo=KST)
+    calls: list = []
+
+    def fake_fetch():
+        calls.append(1)
+        return alerts
+
+    def ask(q: str) -> str:
+        return answer_mod.answer(f"<@U1> {q}", now).text
+
+    orig = warning.fetch
+    try:
+        clear()
+        warning.fetch = fake_fetch
+        nationwide = ask("특보 있어?").split("\n")
+        assert nationwide[:3] == [":warning: *전국 기상특보* (12/8 09:30 기준)", "*대설*",
+                                  "• 경보 — 강원도(고성군산지,인제군산지)"], nationwide
+        assert "*강풍*" in nationwide and "제주도먼바다" not in "\n".join(nationwide)
+        assert "해상 풍랑특보는 빼고" in nationwide[-1], nationwide
+        # «강원도(인제군평지),경상북도(봉화군산지)» 에서 경북만
+        assert ask("경북 특보").split("\n")[1:3] == [
+            "*대설*", "• 예비특보 — *12/9(수) 오전(06~12시)* 경상북도(봉화군산지)"]
+        assert "서해5도(백령도.대청도)" in ask("수원 특보")                        # 도시 → 서울·인천·경기
+        assert "경상북도" not in ask("영동 대설경보")                               # 영동은 강원 전체로
+        assert ask("서울 한파특보 있어?").startswith("지금 *서울·인천·경기* 에는 한파특보가 없습니다")
+        sea = ask("강원 풍랑특보")
+        assert "제주도먼바다(제주도남서쪽안쪽먼바다)" in sea and "지역으로 거르지 않고" in sea
+        assert warning_theme("대설특보라는데 강원 날씨 어때", now) is None          # 지역 날씨는 날씨 답으로
+        assert warning_theme("내일 서울 예보", now) is None                         # «예보» 는 특보가 아님
+        assert len(calls) == 1, "몰린 멘션은 한 번만 받음"
+        # 경기 광주는 광주·전남이 아님 — 시도 머리만 봄
+        gyeonggi = [warning.Alert("호우", "주의보", "경기도(광주시,하남시)", "2026-07-01 10:00")]
+        assert warning.in_region(gyeonggi, "전남") == [] and warning.in_region(gyeonggi, "수도권") == gyeonggi
+
+        clear()
+        warning.fetch = lambda: (_ for _ in ()).throw(requests.ConnectionError("down"))
+        assert ask("특보").startswith("기상청 특보를 가져오지 못했습니다")
+    finally:
+        warning.fetch = orig
+        clear()
+    print("[ok] 특보 멘션 — 전국·구역·도시·종류, 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로")
+
+
 def test_typhoon_map() -> None:
     """태풍 예상 경로 지도 — 시각·중심기압 글자, 경로표에 있는 반경만 그리고 범례도 그만큼, 기압선은 일기도로."""
     from dataclasses import replace
@@ -3255,4 +3309,5 @@ if __name__ == "__main__":
     test_typhoon_map()
     test_warning()
     test_warning_weekly()
+    test_warning_mention()
     print("\n전부 통과")

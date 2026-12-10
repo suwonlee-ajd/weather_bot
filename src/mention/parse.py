@@ -174,6 +174,10 @@ FOLIAGE_RE = re.compile(r"단풍|물들|물드")
 SNOW_RE = re.compile(r"첫\s*눈")
 
 
+# «예보» 와 겹치지 않음. 종류(대설 등)만으로는 날씨 질문일 수 있어 특보 낱말이 있을 때만
+WARNING_RE = re.compile(r"특보|주의보|경보")
+
+
 FLOWER_RE = re.compile(
     r"벚꽃|벚나무|봄꽃|꽃\s*구경|꽃\s*놀이|꽃\s*축제|꽃이?\s*피|개화|만개|철쭉|진달래|개나리"
 )

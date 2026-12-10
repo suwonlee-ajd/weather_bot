@@ -1281,10 +1281,8 @@ def test_foliage_in_weather() -> None:
     import src.mention.weather.dong as dong
     import src.season.foliage.data as foliage_mod
     from src.common.cache import clear
-    from src.kma import warning
     from src.kma.page import Scrape, ScrapedDay
     from src.season.foliage.data import FoliageError
-    from src.season.snow import data as snow
 
     now = dt.datetime(2026, 10, 1, 15, 0, tzinfo=KST)        # 단풍철, 목요일
     snaps = [fake_snapshot({"설악산": 1}, first={"설악산": dt.date(2026, 9, 28)})]
@@ -1309,10 +1307,7 @@ def test_foliage_in_weather() -> None:
 
     wide = {"제주": ("5000000000", "제주특별자치도"), "서울": ("1100000000", "서울특별시")}
     snaps_base = [now.date()]
-    orig = (foliage_mod.fetch_snapshot, dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide,
-            snow.fetch_status, warning.current)
-    snow.fetch_status = lambda day: snow.Status(day.year)   # 날씨 답마다 첫눈 한 줄을 봄(기간 없음)
-    warning.current = lambda now_, **_: (now_, [])          # 특보 한 줄도 — 기상청을 부르지 않게
+    orig = (dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide, *_quiet_season_notes())
     foliage_mod.fetch_snapshot = fake_snap
     dong.fetch_dong = fake_dong
     forecast.scrape_range = fake_scrape
@@ -1361,8 +1356,8 @@ def test_foliage_in_weather() -> None:
         assert "*강원*" in failed and ":maple_leaf:" not in failed, failed
         assert "설악산 아래" in ask("설악산") and "단풍 —" not in ask("설악산")
     finally:
-        (foliage_mod.fetch_snapshot, dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide,
-         snow.fetch_status, warning.current) = orig
+        dong.fetch_dong, forecast.scrape_range, answer_mod.find_wide = orig[:3]
+        _restore_season_notes(orig[3:])
         clear()
     print("[ok] 날씨 속 단풍 — 산 이름은 산 날씨와 단풍, 지역 날씨는 그 지역 산 한 줄")
 
@@ -3217,7 +3212,7 @@ def test_warning_mention() -> None:
 
 
 def test_warning_note() -> None:
-    """날씨 답 끝의 특보 한 줄 — 그 구역 육상 특보만(풍랑 빼고), 동네는 시도의 구역, 없거나 못 받으면 빠짐."""
+    """날씨 답 끝의 특보 한 줄 — 그 구역 육상 특보만(풍랑 빼고), 동네는 시도의 구역, 캐시는 timeout 마다, 어떤 실패든 빠짐."""
     import requests
     from bs4 import BeautifulSoup
 
@@ -3237,6 +3232,12 @@ def test_warning_note() -> None:
                 for d in (start + dt.timedelta(days=i) for i in range(span))}
         return Scrape(days=days, narratives=[Narrative("중기예보", "", None, [])])
 
+    def slow_soup(url, timeout):                   # 5초 안엔 못 받고 10초면 받는 페이지
+        if timeout < 6:
+            raise requests.Timeout("느림")
+        return BeautifulSoup(WARNING_HTML, "lxml")
+
+    real = (warning.current, warning._get_soup)
     orig = (forecast.scrape_range, answer_mod.find_wide, *_quiet_season_notes())
     forecast.scrape_range = fake_scrape
     answer_mod.find_wide = lambda q: None
@@ -3261,11 +3262,20 @@ def test_warning_note() -> None:
         assert _warning_note(region_by_key("강원"), now) == []
         failed = answer_mod.build_reply("<@U1> 강원 날씨", now)
         assert "*강원*" in failed and ":warning:" not in failed, failed                # 못 받아도 날씨는 답함
+        warning.current = lambda now_, **_: (_ for _ in ()).throw(RuntimeError("형식 변경"))
+        assert _warning_note(region_by_key("강원"), now) == []                     # 예상 못 한 실패도 날씨만
+
+        # 캐시는 timeout 마다 — 한 줄(5초)이 못 받아도 특보 답(10초)은 받음
+        warning.current, warning._get_soup = real[0], slow_soup
+        clear()
+        assert _warning_note(region_by_key("강원"), now) == []
+        assert answer_mod.answer("<@U1> 강원 특보", now).text.startswith(":warning: *강원 기상특보*")
     finally:
+        warning.current, warning._get_soup = real
         forecast.scrape_range, answer_mod.find_wide = orig[:2]
         _restore_season_notes(orig[2:])
         clear()
-    print("[ok] 날씨 속 특보 — 그 구역 육상 특보 한 줄(풍랑 빼고), 동네는 시도의 구역, 없거나 못 받으면 빠짐")
+    print("[ok] 날씨 속 특보 — 그 구역 육상 특보 한 줄(풍랑 빼고), 동네는 시도의 구역, 캐시는 timeout 마다, 어떤 실패든 빠짐")
 
 
 def test_typhoon_map() -> None:

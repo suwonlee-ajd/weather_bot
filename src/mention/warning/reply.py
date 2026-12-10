@@ -5,7 +5,7 @@ import datetime as dt
 import logging
 import re
 
-from src.common.text import bold, short_date
+from src.common.text import bold
 from src.kma import warning
 from src.kma.regions import NATIONWIDE, REGIONS, Region, extract_region
 from src.mention.parse import OTHER_ALERT_RE, WARNING_RE, WEATHER_ASK_RE
@@ -55,7 +55,7 @@ def _text(alerts: list[warning.Alert], region: Region, asked: list[str], at: dt.
              + [a for a in picked if a.kind in sea])
     place = NATIONWIDE if asked and len(sea) == len(asked) else region
     what = f"{'·'.join(asked)}특보" if asked else "기상특보"
-    stamp = f"{short_date(at.date())} {at:%H:%M} 기준"
+    stamp = warning.stamp(at)
 
     if not shown:
         lines = [f"지금 *{place.label}* 에는 {what}가 없습니다 (예비특보 포함, {stamp})."]

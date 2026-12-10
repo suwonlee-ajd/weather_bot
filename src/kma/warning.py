@@ -17,7 +17,7 @@ from bs4 import BeautifulSoup
 
 from src.common.cache import get_or_set
 from src.common.store import refreshed
-from src.common.text import bold, short_day_label
+from src.common.text import bold, short_date, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
 from src.kma.regions import Region, region_by_key
 
@@ -25,6 +25,7 @@ URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
+NOTE_TIMEOUT_SEC = 5.0       # 날씨 답 끝 한 줄은 짧게 — 답마다 보므로 느리면 날씨 답이 늦어짐
 CURRENT_TTL_SEC = 300        # 특보는 수시로 바뀜 — 몰린 멘션만 한 번 받기로 묶음
 CURRENT_RETRY_SEC = 60       # 못 받으면 1분 동안 같은 실패 — 멘션마다 다시 받지 않게
 ERRORS = (requests.RequestException, ScrapeError)
@@ -33,7 +34,7 @@ KINDS = ("강풍", "풍랑", "호우", "대설", "건조", "폭풍해일", "지�
 # 지역이 바다 구역(«동해중부앞바다(…)») — 이름만 길게 늘어서 따로 묻지 않으면 빼고, 육지 지역으로 거르지 않음
 SEA_WARNINGS = ("풍랑",)
 # 구역 키 → 특보 지역의 시도 머리(괄호 앞)에 든 말. «경기도(광주시)» 가 광주·전남에 걸리지 않게 머리만 봄
-# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요
+# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요(covered 도 함께 바꿈)
 _PROVINCES = {
     "수도권": ("서울", "인천", "경기", "서해5도"),
     "강원": ("강원",),
@@ -80,9 +81,15 @@ def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
 
 
 def current(now: dt.datetime, timeout: float = TIMEOUT_SEC) -> tuple[dt.datetime, list[Alert]]:
-    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now."""
-    return get_or_set("warning-current", CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
+    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now.
+    캐시는 timeout 마다 — 날씨 답 한 줄(5초)의 실패가 특보 답(10초)까지 1분 동안 막지 않게."""
+    return get_or_set(("warning-current", timeout), CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
                       errors=ERRORS, error_ttl=CURRENT_RETRY_SEC)
+
+
+def stamp(at: dt.datetime) -> str:
+    """«12/8 09:30 기준» — 특보를 받은 시각."""
+    return f"{short_date(at.date())} {at:%H:%M} 기준"
 
 
 def covered(region: Region) -> Region:

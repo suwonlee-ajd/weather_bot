@@ -3294,12 +3294,14 @@ def test_warning_note() -> None:
 
 
 def test_admin_merge() -> None:
-    """1개월 전망 지역 — 이름은 앞뒤 공백째 옴, 광주·전남은 «전남광주통합시»(2026-07-01 통합), 없는 지역은 전국 값 대신 오류."""
+    """2026-07-01 광주·전남 통합 — 1개월 전망은 «전남광주통합시» 로(이름은 앞뒤 공백째 옴, 없는 지역은 전국 값 대신 오류),
+    동 검색의 «광주 …»·«전남 …» 은 전남광주통합특별시 안에서 찾음."""
     import xml.etree.ElementTree as ET
 
     import src.mention.answer as answer_mod
     from src.common.cache import clear
     from src.kma import outlook
+    from src.kma.dong_zone import _split_wide
     from src.kma.regions import region_by_key
 
     def area(kind, name, values, normal=""):
@@ -3334,7 +3336,10 @@ def test_admin_merge() -> None:
     finally:
         outlook._latest_xml = orig
         clear()
-    print("[ok] 1개월 전망 지역 — 앞뒤 공백, 광주·전남 통합 이름, 없는 지역은 오류")
+
+    assert _split_wide("전남여수") == ("전남광주통합특별시", "여수")
+    assert _split_wide("광주북구") == ("전남광주통합특별시", "북구")
+    print("[ok] 광주·전남 통합 — 1개월 전망 지역 이름(공백·없는 지역은 오류), 동 검색의 시도 약칭")
 
 
 def test_typhoon_map() -> None:

@@ -7,18 +7,24 @@
 """
 from __future__ import annotations
 
+import datetime as dt
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import requests
 from bs4 import BeautifulSoup
 
 from src.common.store import refreshed
+from src.common.text import bold, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
 
 URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
+
+# 지역이 바다 구역(«동해중부앞바다(…)») 이름만 길게 늘어섬 — 주간 특보 영역은 뺌
+SEA_WARNINGS = ("풍랑",)
 
 # 종류 → 수준 → 기준 원문. «대설» → {«주의보»: «24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때», «경보»: …}
 Criteria = dict[str, dict[str, str]]
@@ -46,6 +52,24 @@ def parse(soup: BeautifulSoup) -> list[Alert]:
 
 def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
     return parse(_get_soup(URL, timeout=timeout))
+
+
+def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:
+    """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 예비특보 지역 앞에는 예고된 때를 붙임."""
+    kinds: dict[str, dict[str, list[str]]] = {}
+    for a in alerts:
+        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
+        kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
+    return kinds
+
+
+def _when(text: str) -> str:
+    """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
+    try:
+        day = dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return text
+    return bold(f"{short_day_label(day)} {text[10:].strip()}".strip())
 
 
 def parse_criteria(soup: BeautifulSoup) -> Criteria:

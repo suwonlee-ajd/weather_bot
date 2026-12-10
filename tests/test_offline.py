@@ -3147,7 +3147,7 @@ def test_warning_weekly() -> None:
 
 
 def test_warning_mention() -> None:
-    """특보 멘션 — 전국·구역·도시·종류로 거름, 시도 여럿인 지역 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각."""
+    """특보 멘션 — 전국·구역·도시·종류(여럿)로 거름, 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각."""
     import requests
     from bs4 import BeautifulSoup
 
@@ -3187,6 +3187,11 @@ def test_warning_mention() -> None:
         assert warning_theme("대설특보라는데 강원 날씨 어때", now) is None          # 지역 날씨는 날씨 답으로
         assert warning_theme("내일 서울 예보", now) is None                         # «예보» 는 특보가 아님
         assert ask("한파주의보 있어?").startswith("지금 *전국* 에는 한파특보가 없습니다")    # «파주» 는 도시가 아님
+        both = ask("대설·한파 특보 있어?")                                          # 종류 여럿
+        assert both.startswith(":warning: *전국 대설·한파특보*") and "*대설*" in both
+        assert "기상청 특보가 아니라" in ask("미세먼지 경보 있어?")
+        assert ask("한파·대설 특보").startswith(":warning: *전국 한파·대설특보*")          # 물은 순서대로
+        assert "해상 풍랑특보는 빼고" not in ask("충북 특보")                      # 지역 답엔 전국 풍랑 안내 없음
         # 기준 시각은 받은 시각 — 3분 뒤 물어도 캐시의 09:30
         assert "(12/8 09:30 기준)" in ask("특보", now + dt.timedelta(minutes=3))
         assert len(calls) == 1, "몰린 멘션은 한 번만 받음"
@@ -3203,7 +3208,7 @@ def test_warning_mention() -> None:
     finally:
         warning._get_soup = orig
         clear()
-    print("[ok] 특보 멘션 — 전국·구역·도시·종류, 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각")
+    print("[ok] 특보 멘션 — 전국·구역·도시·종류(여럿), 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각")
 
 
 def test_typhoon_map() -> None:

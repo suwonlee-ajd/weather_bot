@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from src.common.config import Config
 from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
-from src.common.text import bold, short_date, short_day_label
+from src.common.text import bold, short_date
 from src.kma import warning
 from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
@@ -28,8 +28,6 @@ log = logging.getLogger(__name__)
 SECTIONS_TIMEOUT_SEC = 300
 # 카드·지도 PNG 배율
 CARD_SCALE = 2
-# 특보 영역에서 뺄 해상 특보 — 바다 구역 이름만 길게 늘어섬
-SEA_WARNINGS = ("풍랑",)
 
 
 class WeatherUnavailable(RuntimeError):
@@ -150,12 +148,7 @@ def warning_block(ctx: Context) -> Block | None:
     갱신 확인을 겸함(사용자 요청).
     """
     warning.criteria()
-    kinds: dict[str, dict[str, list[str]]] = {}
-    for a in warning.fetch():
-        if a.kind in SEA_WARNINGS:
-            continue
-        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
-        kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
+    kinds = warning.grouped(a for a in warning.fetch() if a.kind not in warning.SEA_WARNINGS)
     if not kinds:
         return None
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")
@@ -164,12 +157,3 @@ def warning_block(ctx: Context) -> Block | None:
         for level, regions in levels.items():
             paragraph.add(level, " · ".join(regions))
     return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
-
-
-def _when(text: str) -> str:
-    """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
-    try:
-        day = dt.date.fromisoformat(text[:10])
-    except ValueError:
-        return text
-    return bold(f"{short_day_label(day)} {text[10:].strip()}".strip())

@@ -39,6 +39,7 @@ from src.mention.texts import (
     help_text,
     self_mention,
 )
+from src.mention.warning.reply import warning_theme
 from src.mention.weather.dong import _dong_reply
 from src.mention.weather.region import region_reply
 from src.season.foliage.mountains import (
@@ -78,13 +79,13 @@ def _outlook_reply(region, query: str) -> str:
 
 
 def answer(text: str, now: dt.datetime | None = None) -> Reply:
-    """멘션 진입점. 철 소식(첫눈·단풍·꽃)을 먼저 가르고 나머지는 build_reply 로.
+    """멘션 진입점. 특보·철 소식(첫눈·단풍·꽃)을 먼저 가르고 나머지는 build_reply 로.
 
     철 소식을 인사·과거·전망보다 먼저 봄 — '물들었나'·'첫눈 왔나' 는 과거로, '올가을' 은 전망으로 샘.
     """
     now = now or dt.datetime.now(tz=KST)
     query = MENTION_RE.sub(" ", text).strip()
-    for theme in (snow_theme, foliage_theme):
+    for theme in (warning_theme, snow_theme, foliage_theme):
         if (reply := theme(query, now)) is not None:
             return reply
     return Reply(build_reply(text, now))

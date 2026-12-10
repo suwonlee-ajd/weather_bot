@@ -7,18 +7,47 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import datetime as dt
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 
 import requests
 from bs4 import BeautifulSoup
 
+from src.common.cache import get_or_set
 from src.common.store import refreshed
+from src.common.text import bold, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
 
 URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
+CURRENT_TTL_SEC = 300        # 특보는 수시로 바뀜 — 몰린 멘션만 한 번 받기로 묶음
+CURRENT_RETRY_SEC = 60       # 못 받으면 1분 동안 같은 실패 — 멘션마다 다시 받지 않게
+ERRORS = (requests.RequestException, ScrapeError)
+
+KINDS = ("강풍", "풍랑", "호우", "대설", "건조", "폭풍해일", "지진해일", "한파", "태풍", "황사", "폭염")
+# 지역이 바다 구역(«동해중부앞바다(…)») — 이름만 길게 늘어서 따로 묻지 않으면 빼고, 육지 지역으로 거르지 않음
+SEA_WARNINGS = ("풍랑",)
+# 구역 키 → 특보 지역의 시도 머리(괄호 앞)에 든 말. «경기도(광주시)» 가 광주·전남에 걸리지 않게 머리만 봄
+# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요
+_PROVINCES = {
+    "수도권": ("서울", "인천", "경기", "서해5도"),
+    "강원": ("강원",),
+    "영서": ("강원",),
+    "영동": ("강원",),
+    "충남": ("충청남", "충남", "대전", "세종"),
+    "충북": ("충청북", "충북"),
+    "전남": ("전라남", "전남", "광주", "흑산도", "거문도"),     # 섬 구역은 시도 없이 나오기도 함
+    "전북": ("전라북", "전북"),
+    "경남": ("경상남", "경남", "부산", "울산"),
+    "경북": ("경상북", "경북", "대구", "울릉도"),
+    "제주": ("제주", "추자도"),
+}
+# 지역 칸 하나에 시도 여럿 — «강원도(화천군,인제군평지),경상북도(봉화군산지)»
+_PART_RE = re.compile(r"[^,()]+(?:\([^)]*\))?")
 
 # 종류 → 수준 → 기준 원문. «대설» → {«주의보»: «24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때», «경보»: …}
 Criteria = dict[str, dict[str, str]]
@@ -45,7 +74,45 @@ def parse(soup: BeautifulSoup) -> list[Alert]:
 
 
 def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
+    """늘 새로 받음 — 주간 게시. 멘션은 몇 분 다시 쓰는 current()."""
     return parse(_get_soup(URL, timeout=timeout))
+
+
+def current(now: dt.datetime, timeout: float = TIMEOUT_SEC) -> tuple[dt.datetime, list[Alert]]:
+    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now."""
+    return get_or_set("warning-current", CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
+                      errors=ERRORS, error_ttl=CURRENT_RETRY_SEC)
+
+
+def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
+    """구역(regions 키)에 걸린 특보만, 지역 칸도 그 구역 시도만 남김. 표에 없는 키(전국)는 그대로."""
+    words = _PROVINCES.get(key)
+    if words is None:
+        return list(alerts)
+    kept = []
+    for a in alerts:
+        parts = [p.strip() for p in _PART_RE.findall(a.region) if any(w in p.split("(")[0] for w in words)]
+        if parts:
+            kept.append(replace(a, region=",".join(parts)))
+    return kept
+
+
+def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:
+    """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 예비특보 지역 앞에는 예고된 때를 붙임."""
+    kinds: dict[str, dict[str, list[str]]] = {}
+    for a in alerts:
+        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
+        kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
+    return kinds
+
+
+def _when(text: str) -> str:
+    """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
+    try:
+        day = dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return text
+    return bold(f"{short_day_label(day)} {text[10:].strip()}".strip())
 
 
 def parse_criteria(soup: BeautifulSoup) -> Criteria:
@@ -65,5 +132,4 @@ def parse_criteria(soup: BeautifulSoup) -> Criteria:
 
 def criteria(timeout: float = TIMEOUT_SEC) -> None:
     """늘 다시 받아 남긴 것과 견줌(바뀌면 덮어쓰고 로그). 못 받으면 그대로 둠."""
-    refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)),
-              errors=(requests.RequestException, ScrapeError))
+    refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)), errors=ERRORS)

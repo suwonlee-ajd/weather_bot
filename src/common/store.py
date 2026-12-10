@@ -2,6 +2,7 @@
 
 kept      한 번 나오면 바뀌지 않는 자료(웨더아이 연간 예상표) — 있으면 다시 받지 않음
 refreshed 드물게 바뀌는 자료(기상청 특보 발표기준) — 늘 다시 받아 견주고 바뀌었으면 덮어씀
+load·save 그 밖의 기록(매일 특보 게시가 마지막으로 올린 문단)
 """
 from __future__ import annotations
 
@@ -50,24 +51,34 @@ def kept[T](name: str, produce: Callable[[], T | None], *, dump: Callable[[T], d
 
 def refreshed(name: str, produce: Callable[[], dict], *, errors: tuple[type[Exception], ...]) -> None:
     """새로 받아 cache/{name}.json 과 견주고 바뀌었으면 덮어씀 — 바뀐 항목은 로그로. errors 로 못 받으면 그대로 둠."""
-    path = cache_dir() / f"{name}.json"
     try:
         new = produce()
     except errors as exc:
         log.warning("%s 를 받지 못해 이번엔 견주지 못합니다 — %s", name, exc)
         return
-    try:
-        old = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        old = None
-    except (OSError, ValueError) as exc:
-        log.warning("디스크 캐시를 읽지 못했습니다 — %s: %s", path, exc)
-        old = None
+    old = load(name)
     if new != old:
         if isinstance(old, dict):     # 처음 남길 때나 손으로 깨뜨린 파일(JSON 배열 등)은 견주지 않고 덮어씀
             changed = sorted(k for k in new.keys() | old.keys() if new.get(k) != old.get(k))
             log.warning("%s 가 바뀌어 새로 남깁니다 — %s", name, ", ".join(changed))
-        _write(path, new)
+        save(name, new)
+
+
+def load(name: str) -> object:
+    """cache/{name}.json 의 내용. 없거나 읽지 못하면 None."""
+    path = cache_dir() / f"{name}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        log.warning("디스크 캐시를 읽지 못했습니다 — %s: %s", path, exc)
+        return None
+
+
+def save(name: str, data: dict) -> None:
+    """cache/{name}.json 에 남김. 못 남기면 로그만."""
+    _write(cache_dir() / f"{name}.json", data)
 
 
 def _write(path: Path, data: dict) -> None:

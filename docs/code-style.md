@@ -2,7 +2,7 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 0.8.1 |
+| 문서 버전 | 0.8.2 |
 | 최종 수정 | 2026-12-10 |
 
 `.claude/` 가 gitignore 라 저장소에 커밋되는 유일한 코드 스타일 문서임. 봇이 내보내는 문장의 문체는
@@ -42,7 +42,7 @@
 | `season/heat` · `season/monsoon` | `data` 그 주 예보에서 읽기·다룰 때(`showing`) — 따로 받지 않음 · `text` 문장 · 더위만 `map` 지도와 도시 목록(`cities`) |
 | `season/typhoon` | `data` 기상청 태풍정보 수집·읽기 · `text` 문장 · `map` 예상 경로 지도 · `pacific` 북서태평양 바탕 |
 | `mention/weather` | `region` 광역 답 · `dong` 동네예보 답 |
-| `mention/foliage` · `mention/snow` · `mention/warning` | `reply` 단독 답 · `note` 날씨 답 끝의 한 줄(특보는 아직 `reply` 만) |
+| `mention/foliage` · `mention/snow` · `mention/warning` | `reply` 단독 답 · `note` 날씨 답 끝의 한 줄 |
 
 - 주제 사이에 함께 쓰는 것(`season/sources` · `basemap` · `mapcard` · `places` · `summary` · `weeks` · `narrative`, `mention/reply` · `forecast`)은 상위에 둠.
   지도 바탕·표지 파일(Natural Earth 윤곽 JSON · Noto 이모지 SVG)은 `season/assets/`

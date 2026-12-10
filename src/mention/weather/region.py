@@ -1,4 +1,4 @@
-"""광역 구역의 기간 예보 답 — 날짜별 기온·하늘·강수확률, 조언, 예보관 서술, 단풍 한 줄."""
+"""광역 구역의 기간 예보 답 — 날짜별 기온·하늘·강수확률, 조언, 예보관 서술, 특보·단풍·첫눈 한 줄."""
 from __future__ import annotations
 
 import datetime as dt
@@ -16,6 +16,7 @@ from src.mention.forecast import cached_scrape, days_in
 from src.mention.parse import Period
 from src.mention.snow.note import _snow_note
 from src.mention.texts import NO_EMOJI, sky_emoji
+from src.mention.warning.note import _warning_note
 from src.season.narrative import nearest_first
 
 log = logging.getLogger("weather-mention")
@@ -103,6 +104,7 @@ def region_reply(region: Region, note: str, period: Period, topic: str | None, n
     window = {start + dt.timedelta(days=i) for i in range(days)}
     lines += _tip_lines([d for d in shown if d.date in window], scrape.narratives, topic, region.key)
     lines += _quoted(scrape.narratives, now.date(), window)
+    lines += _warning_note(region, now)
     lines += _foliage_note(region, start, shown_end, now.date())
     lines += _snow_note(region, [(d.date, d.sky) for d in shown if d.date <= shown_end], now.date())
     return "\n".join(lines)

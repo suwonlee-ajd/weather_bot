@@ -17,13 +17,15 @@ from bs4 import BeautifulSoup
 
 from src.common.cache import get_or_set
 from src.common.store import refreshed
-from src.common.text import bold, short_day_label
+from src.common.text import bold, short_date, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
+from src.kma.regions import Region, region_by_key
 
 URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
+NOTE_TIMEOUT_SEC = 5.0       # 날씨 답 끝 한 줄은 짧게 — 답마다 보므로 느리면 날씨 답이 늦어짐
 CURRENT_TTL_SEC = 300        # 특보는 수시로 바뀜 — 몰린 멘션만 한 번 받기로 묶음
 CURRENT_RETRY_SEC = 60       # 못 받으면 1분 동안 같은 실패 — 멘션마다 다시 받지 않게
 ERRORS = (requests.RequestException, ScrapeError)
@@ -32,7 +34,7 @@ KINDS = ("강풍", "풍랑", "호우", "대설", "건조", "폭풍해일", "지�
 # 지역이 바다 구역(«동해중부앞바다(…)») — 이름만 길게 늘어서 따로 묻지 않으면 빼고, 육지 지역으로 거르지 않음
 SEA_WARNINGS = ("풍랑",)
 # 구역 키 → 특보 지역의 시도 머리(괄호 앞)에 든 말. «경기도(광주시)» 가 광주·전남에 걸리지 않게 머리만 봄
-# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요
+# shortcut: 영서·영동은 강원 전체로 봄 — 시군으로 가르려면 영서·영동 시군 목록이 필요(covered 도 함께 바꿈)
 _PROVINCES = {
     "수도권": ("서울", "인천", "경기", "서해5도"),
     "강원": ("강원",),
@@ -79,16 +81,41 @@ def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
 
 
 def current(now: dt.datetime, timeout: float = TIMEOUT_SEC) -> tuple[dt.datetime, list[Alert]]:
-    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now."""
-    return get_or_set("warning-current", CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
+    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now.
+    캐시는 timeout 마다 — 날씨 답 한 줄(5초)의 실패가 특보 답(10초)까지 1분 동안 막지 않게."""
+    return get_or_set(("warning-current", timeout), CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
                       errors=ERRORS, error_ttl=CURRENT_RETRY_SEC)
+
+
+def stamp(at: dt.datetime) -> str:
+    """«12/8 09:30 기준» — 특보를 받은 시각."""
+    return f"{short_date(at.date())} {at:%H:%M} 기준"
+
+
+def covered(region: Region) -> Region:
+    """특보를 보여줄 구역 — 영서·영동은 강원 전체로 거르므로(위 shortcut) 이름도 강원으로."""
+    return region_by_key("강원") if region.key in ("영서", "영동") else region
 
 
 def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
     """구역(regions 키)에 걸린 특보만, 지역 칸도 그 구역 시도만 남김. 표에 없는 키(전국)는 그대로."""
     words = _PROVINCES.get(key)
-    if words is None:
-        return list(alerts)
+    return list(alerts) if words is None else _within(alerts, words)
+
+
+def in_province(alerts: Iterable[Alert], name: str) -> list[Alert]:
+    """시도 이름(«서울특별시», «전남광주통합특별시») 의 특보만 — 구역(서울·인천·경기)보다 좁게.
+    shortcut: 시도 없이 나오는 섬 구역(서해5도·울릉도 등)은 빠짐 — 섬 동네까지 보려면 시도마다 섬을 붙여야 함."""
+    return _within(alerts, tuple(w for words in _PROVINCES.values() for w in words if w in name))
+
+
+def provinces(alerts: Iterable[Alert]) -> list[str]:
+    """지역 칸의 시도 머리(«강원도», «전남광주통합시»)를 나온 차례대로."""
+    return list(dict.fromkeys(p.split("(")[0].strip() for a in alerts for p in _PART_RE.findall(a.region)))
+
+
+def _within(alerts: Iterable[Alert], words: tuple[str, ...]) -> list[Alert]:
+    """지역 칸의 시도 머리에 words 가 든 것만, 지역 칸도 그 시도만 남김."""
     kept = []
     for a in alerts:
         parts = [p.strip() for p in _PART_RE.findall(a.region) if any(w in p.split("(")[0] for w in words)]
@@ -101,12 +128,12 @@ def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:
     """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 예비특보 지역 앞에는 예고된 때를 붙임."""
     kinds: dict[str, dict[str, list[str]]] = {}
     for a in alerts:
-        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
+        level, region = ("예비특보", f"{when_label(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
         kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
     return kinds
 
 
-def _when(text: str) -> str:
+def when_label(text: str) -> str:
     """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
     try:
         day = dt.date.fromisoformat(text[:10])

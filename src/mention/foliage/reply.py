@@ -6,7 +6,7 @@ import logging
 
 from src.advice.topics import detect_topic
 from src.common.text import bold, short_date
-from src.kma.regions import extract_region
+from src.kma.regions import extract_region, region_by_key
 from src.mention.foliage.note import _snapshot_quietly
 from src.mention.parse import (
     DONG_MAX_DAYS,
@@ -21,6 +21,7 @@ from src.mention.parse import (
 )
 from src.mention.reply import Reply, with_map
 from src.mention.texts import NO_EMOJI
+from src.mention.warning.note import _warning_note
 from src.mention.weather.dong import _quiet_dong_reply
 from src.season.foliage import data as foliage
 from src.season.foliage import map as foliage_map
@@ -142,22 +143,26 @@ def foliage_theme(query: str, now: dt.datetime) -> Reply | None:
     if trip or asks_weather or detect_topic(query):
         if not trip:
             start, days = today, DONG_MAX_DAYS - 1
-        text += f"\n\n{_mountain_weather(mountain, start, days)}"
+        text += f"\n\n{_mountain_weather(mountain, start, days, now)}"
     return Reply(text)
 
 
-def _mountain_weather(m: Mountain, start: dt.date, days: int) -> str:
+def _mountain_weather(m: Mountain, start: dt.date, days: int, now: dt.datetime) -> str:
     weather = _quiet_dong_reply(m.zone, f"{m.name} 아래 {m.zone_name}", days, start)
-    return (f"{weather}\n_산 아래 마을 예보입니다. 산 위는 이보다 춥고 바람이 셉니다._" if weather
-            else f"_산 아래 마을 날씨는 가져오지 못했습니다 (동네예보는 오늘부터 {DONG_MAX_DAYS}일까지)._")
+    if not weather:
+        return f"_산 아래 마을 날씨는 가져오지 못했습니다 (동네예보는 오늘부터 {DONG_MAX_DAYS}일까지)._"
+    # shortcut: 여러 도에 걸친 산(지리산 등)은 첫 구역의 특보만 — 산 이름으로 특보 지역을 고르려면 산마다 시군이 필요
+    note = _warning_note(region_by_key(m.regions[0]), now) if m.regions else []
+    return "\n".join([weather, "_산 아래 마을 예보입니다. 산 위는 이보다 춥고 바람이 셉니다._", *note])
 
 
-def _mountain_reply(m: Mountain, period: Period, today: dt.date) -> str:
+def _mountain_reply(m: Mountain, period: Period, now: dt.datetime) -> str:
     """단풍 말 없이 산 이름으로 물은 답 ("설악산", "주말 지리산 등산") — 날씨가 먼저, 단풍은 덧붙임."""
+    today = now.date()
     start, days = period.start, period.days
     if period.title.startswith("앞으로"):
         start, days = today, DONG_MAX_DAYS - 1
-    text = _mountain_weather(m, start, days)
+    text = _mountain_weather(m, start, days, now)
     if (snap := _snapshot_quietly(today)) and snap.showing(today):
         text += f"\n\n{_mountain_text(snap, m, today)}"
     return text

@@ -101,7 +101,7 @@ def build_reply(text: str, now: dt.datetime | None = None) -> str:
     period = _period(query, now)
     if mountain := find_mountain(query):
         # 산은 지역 목록에 없음 — 산 아래 마을 예보로
-        return _mountain_reply(mountain, period, now.date())
+        return _mountain_reply(mountain, period, now)
 
     for pattern in (EXPLICIT_DATE_RE, NEXT_WEEK_RE, THIS_WEEK_RE, TODAY_RE, TOMORROW_RE, RECENT_RE,
                     NOISE_RE):
@@ -162,12 +162,12 @@ def _city_reply(query: str, period: Period, now: dt.datetime) -> str | None:
     if start > last:
         return None
     if start + dt.timedelta(days=days - 1) <= last:
-        reply = _dong_reply(wide[0], wide[1], days, start, today=now.date())
+        reply = _dong_reply(wide[0], wide[1], days, start, now=now)
         # NO_EMOJI 가 있으면 거절 답 — 광역으로 넘김
         return None if NO_EMOJI in reply else reply
     if period.title.startswith("앞으로"):
         # 기간을 안 말했으면 닿는 데까지만 — 일수보다 «부산 값» 이 중요함
-        return _dong_reply(wide[0], wide[1], (last - start).days + 1, start, today=now.date())
+        return _dong_reply(wide[0], wide[1], (last - start).days + 1, start, now=now)
     return None                        # '이번 주'·'다음 주' 는 기간을 채우는 광역으로
 
 
@@ -184,7 +184,7 @@ def _find_region(query: str, text: str, topic: str | None, period: Period,
         return region, note
     hits = search_dong(query, limit=4)
     if len(hits) == 1 or (hits and hits[0].name.replace(" ", "") == query.replace(" ", "")):
-        return _dong_reply(hits[0].code, hits[0].full_name, period.days, period.start, today=now.date())
+        return _dong_reply(hits[0].code, hits[0].full_name, period.days, period.start, now=now)
     if hits:
         # 단정하지 않고 되물음 — 강릉에도 강남동이 있음
         listed = "\n".join(f"• {h.full_name}" for h in hits)

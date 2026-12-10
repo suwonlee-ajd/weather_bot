@@ -5,9 +5,9 @@ import datetime as dt
 import logging
 import re
 
-from src.common.text import bold, short_date
+from src.common.text import bold
 from src.kma import warning
-from src.kma.regions import NATIONWIDE, REGIONS, Region, extract_region, region_by_key
+from src.kma.regions import NATIONWIDE, REGIONS, Region, extract_region
 from src.mention.parse import OTHER_ALERT_RE, WARNING_RE, WEATHER_ASK_RE
 from src.mention.reply import Reply
 from src.mention.texts import NO_EMOJI, self_mention
@@ -44,8 +44,7 @@ def _region(query: str) -> Region:
     if region is None:       # 구역 이름이 없으면 구역의 도시로 (수원 → 서울·인천·경기)
         flat = bare.replace(" ", "")
         region = next((r for r in REGIONS[1:] if any(c in flat for c in r.cities)), NATIONWIDE)
-    # 영서·영동을 물어도 강원 전체 특보를 보여주므로(kma/warning shortcut) 제목도 강원으로
-    return region_by_key("강원") if region.key in ("영서", "영동") else region
+    return warning.covered(region)
 
 
 def _text(alerts: list[warning.Alert], region: Region, asked: list[str], at: dt.datetime) -> str:
@@ -56,7 +55,7 @@ def _text(alerts: list[warning.Alert], region: Region, asked: list[str], at: dt.
              + [a for a in picked if a.kind in sea])
     place = NATIONWIDE if asked and len(sea) == len(asked) else region
     what = f"{'·'.join(asked)}특보" if asked else "기상특보"
-    stamp = f"{short_date(at.date())} {at:%H:%M} 기준"
+    stamp = warning.stamp(at)
 
     if not shown:
         lines = [f"지금 *{place.label}* 에는 {what}가 없습니다 (예비특보 포함, {stamp})."]

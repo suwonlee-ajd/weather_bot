@@ -112,6 +112,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now weather-mention.service   # 멘션 봇 (상시)
 systemctl --user enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 systemctl --user enable --now weather-weekly.timer      # 주간 게시 (월 07:50)
+systemctl --user enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00) — .env 에 SLACK_WARNING_CHANNEL 을 적은 뒤
 # Actions 에 크론을 넣어 그쪽에서 게시한다면 weather-weekly.timer 는 켜지 않음 (§4)
 
 systemctl --user status weather-mention
@@ -119,7 +120,7 @@ systemctl --user list-timers 'weather-*'
 journalctl --user -u weather-mention -f
 ```
 
-**실패 알림.** 주간 게시·정리가 실패하거나 멘션 봇이 10분에 5번 죽으면 `weather-alert@.service` 가
+**실패 알림.** 주간 게시·매일 특보 게시·정리가 실패하거나 멘션 봇이 10분에 5번 죽으면 `weather-alert@.service` 가
 `.env` 의 `SLACK_ALERT_CHANNEL` 로 그 회차 로그를 보냄(위 `cp` 에 함께 들어감, enable 불필요).
 봇이 그 채널에 있어야 함. 시험하면 알림 채널에 실제로 올라감:
 
@@ -153,6 +154,7 @@ sudo systemctl daemon-reload
 
 sudo systemctl enable --now weather-mention.service   # 멘션 봇 (상시)
 sudo systemctl enable --now weather-weekly.timer      # 주간 게시 (월 07:50) — Actions 로 게시하면 켜지 않음 (§4)
+sudo systemctl enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00) — .env 에 SLACK_WARNING_CHANNEL 을 적은 뒤
 sudo systemctl enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 
 systemctl status weather-mention
@@ -297,6 +299,8 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 # 주 중간에 «다음 주» 결과만 미리 보기 (슬랙 전송 없음)
 ./deploy/run-weekly.sh --dry-run --week-offset 1 --no-wait
+# 매일 특보 — 지금 올릴 글만 (전송·기록 없음, 종류·수준·시도가 앞서 올린 것과 같으면 아무것도 찍지 않음)
+./deploy/run-warning.sh --dry-run
 ```
 
 > 주 중간에 `weather-weekly.service` 를 그냥 돌리면 지난 요일을 비운 채 **실제로 게시됨**(빈 날 3일 이하).

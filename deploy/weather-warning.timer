@@ -1,0 +1,11 @@
+# 평일 08:00·12:00 KST — 월요일 08:00 은 주간 게시가 특보를 실어 기록만 함(src/weekly/daily.py). 주말은 쉼.
+# 놓친 회차는 건너뜀(Persistent 없음): 다음 회차가 바뀐 것만 올림
+[Unit]
+Description=Weather Warning - weekdays 08:00 and 12:00 KST
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08,12:00:00 Asia/Seoul
+Unit=weather-warning.service
+
+[Install]
+WantedBy=timers.target

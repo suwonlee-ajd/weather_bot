@@ -29,6 +29,8 @@ if [[ "$MODE" == direct ]]; then
   wants_mention && direct_stop
 else
   for unit in "${UNITS[@]}"; do
+    # 새 유닛을 아직 복사하지 않은 서버 — stop 이 실패해 나머지를 끄지 못하는 일이 없게
+    "${SCTL[@]}" cat "$unit" >/dev/null 2>&1 || { echo "  $unit — 등록되지 않음"; continue; }
     "${SCTL[@]}" stop "$unit"
     echo "  $unit — 끔"
   done

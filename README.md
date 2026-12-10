@@ -12,10 +12,12 @@
   눈은 최근 첫눈 관측이 있거나 아직인 곳에 눈 예보가 있을 때.
 - **기상특보가 있으면 실음.** 게시 시각에 발효 중인 육상 특보·예비특보를 종류별로(대설 · 강풍 · 한파 등, 해상 풍랑은 뺌).
   발표기준은 싣지 않고 매주 다시 받아 `data/cache/` 와 견줘 갱신만 함. 멘션 날씨 답에도 그 구역 특보가 있으면 끝에 한 줄.
+  평일 08:00·12:00 에는 같은 문단을 특보 채널(`SLACK_WARNING_CHANNEL`)에 따로 — 종류·수준·시도가 앞서 올린 것과 바뀌었을 때만
+  (같은 시도 안의 시군·예비특보 때만 바뀌면 올리지 않음), 모두 풀리면 해제 한 줄. 월요일 08:00 은 주간 게시가 실어 기록만.
 - **태풍이 있으면 알림.** 예보관 서술에 태풍이 나오고 기상청 태풍정보에 진행 중인 태풍이 있을 때만 이름 ·
   현재 위치 · 중심기압 · 최대풍속, 그 주 안의 예상 위치, 예보관 서술의 태풍 줄을 싣고, 받은 경로로 예상 경로 지도를
   그려 붙임. 예보관이 말하지 않는 먼 태풍은 싣지 않음.
-- **실패하면 알림.** 주간 게시·정리가 실패하거나 멘션 봇이 거듭 죽으면 그 회차 로그를 `SLACK_ALERT_CHANNEL` 로 보냄
+- **실패하면 알림.** 주간 게시·매일 특보 게시·정리가 실패하거나 멘션 봇이 거듭 죽으면 그 회차 로그를 `SLACK_ALERT_CHANNEL` 로 보냄
   (systemd 로 돌 때).
 
 ## 미리 보기
@@ -111,7 +113,8 @@ set -a && . ./.env && set +a
 | `SLACK_BOT_TOKEN` | — | **필수.** `xoxb-` 로 시작하는 Bot User OAuth Token |
 | `SLACK_WEEKLY_CHANNEL` | — | **필수.** 주간 날씨를 올릴 채널. `C` 로 시작하는 채널 ID (채널 이름이 아님) |
 | `SLACK_APP_TOKEN` | — | 멘션 봇에만 필요. `xapp-` (Socket Mode) |
-| `SLACK_ALERT_CHANNEL` | — | 주간 게시·정리·멘션 봇이 실패하면 알릴 채널(`C…`) 또는 사용자(`U…`, 봇 DM). 비우면 알리지 않음 (systemd 로 돌 때만) |
+| `SLACK_WARNING_CHANNEL` | — | 매일 특보 게시(평일 08:00·12:00, `weather-warning.timer`)를 올릴 채널 ID. 타이머를 켤 때만 — 비어 있으면 그 회차는 실패(알림) |
+| `SLACK_ALERT_CHANNEL` | — | 주간 게시·매일 특보 게시·정리·멘션 봇이 실패하면 알릴 채널(`C…`) 또는 사용자(`U…`, 봇 DM). 비우면 알리지 않음 (systemd 로 돌 때만) |
 | `TZ` | — | **`Asia/Seoul` 로 둠.** 로그 파일명·자정 회전이 따름 (`POST_AT` 은 TZ 와 무관하게 늘 KST) |
 | `REGION` | `전국` | 주간 게시의 광역 구역. `부산`·`청주` 같은 도시명, `영남`·`영동` 같은 지명도 알아들음 |
 | `AREA_LABEL` | 구역 정식명 | 카드·본문에 쓸 지역 이름 |
@@ -155,6 +158,8 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
   │   └─ 6 눈 ──── 기상자료개방포털 계절관측 + 1번 예보의 눈 ─ 문단 + 눈 현황 지도(눈 예보가 있을 때만)
   ├─ 종합 ─────────────── 본문 → 철 소식·태풍 문단 → 출처 줄, 첨부는 영역 순서
   └─ POST_AT 까지 대기 → files.uploadV2 (본문 + 이미지를 한 메시지로, 이미지가 없으면 chat.postMessage)
+systemd timer (평일 08:00·12:00 KST) ── 매일 특보 (daily) ─ 발효현황 → 종류·수준·시도가 data/cache 의 지난 것과 다를 때만
+                                       위 특보 문단을 chat.postMessage (SLACK_WARNING_CHANNEL, 모두 풀리면 해제 한 줄, 월 08:00 은 기록만)
 실패하면(종료 코드 ≠ 0 · 시간 초과) ── systemd OnFailure= → weather-alert@ → SLACK_ALERT_CHANNEL
 ```
 
@@ -176,7 +181,7 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
 - **일기도는 페이지를 렌더링하지 않고 PNG 를 직접 받음.** 없는 시각을 요청하면 404 가 아니라
   HTTP 200 + HTML 오류 페이지가 오므로 PNG 매직바이트로 검증하고, 12시간씩 거슬러 올라감.
   기상청은 이틀치만 보관해서 링크 대신 파일을 올림.
-- **실패는 알림 채널로.** 주간 게시·정리 유닛이 실패하거나 멘션 봇이 10분에 5번 죽으면 systemd 가
+- **실패는 알림 채널로.** 주간 게시·매일 특보 게시·정리 유닛이 실패하거나 멘션 봇이 10분에 5번 죽으면 systemd 가
   `weather-alert@.service`(`src/common/alert.py`)를 불러 그 회차 로그(오류 줄 · 마지막 트레이스백)를
   `SLACK_ALERT_CHANNEL` 로 보냄. 멘션 봇은 시작할 때 슬랙에 닿지 않으면 죽지 않고 기다림 — 장애·부팅 직후로
   재시작 한도를 쓰지 않게.
@@ -223,7 +228,7 @@ src/season/     철 소식 자료 — 주제마다 자료(data) · 문장(text) 
 src/advice/     수치에서 생활 조언 — 규칙(rules) · 문구 표(phrases) · 관심사별 조언(topics)
 src/weekly/     주간 게시 — 진입점(post) · 헬스체크(health) · 영역 동시 실행·종합(pipeline)
                 · 날씨·카드·일기도 영역(sections) · 철 소식·태풍 영역(themes) · 7일 조립(forecast)
-                · 본문(body · writer) · 카드(card) · 문단(paragraph)
+                · 본문(body · writer) · 카드(card) · 문단(paragraph) · 매일 특보 게시(daily — 평일 08:00·12:00, 바뀐 때만)
 src/mention/    멘션 봇 — 슬랙 연결(bot) · 답 고르기(answer) · 질문 해석(parse) · 문구(texts)
                 · 답의 꼴(reply) · 광역 예보 캐시(forecast)
                 · 날씨 답(weather/ 광역 region · 동네 dong) · 단풍 답(foliage/ reply · note)

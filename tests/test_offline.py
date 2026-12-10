@@ -3148,6 +3148,87 @@ def test_warning_weekly() -> None:
     print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
 
 
+def test_warning_daily() -> None:
+    """매일 특보 게시 — 주간과 같은 문단, 종류·수준·시도가 바뀔 때만, 모두 풀리면 해제 한 줄 한 번, 월요일 아침은 기록만."""
+    import dataclasses
+    import io
+    from types import SimpleNamespace
+
+    import requests
+    from bs4 import BeautifulSoup
+    from slack_sdk.errors import SlackApiError
+
+    from src.kma import warning
+    from src.weekly import daily
+
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
+    mon = dt.datetime(2026, 12, 14, 8, 0, tzinfo=KST)
+    sent: list = []
+    current: list = [alerts]
+
+    def fake_fetch() -> list:
+        if current[0] is None:
+            raise requests.ConnectionError("기상청 응답 없음")
+        return current[0]
+
+    def refuse(channel: str, text: str, token: str) -> None:
+        raise SlackApiError("refused", SimpleNamespace(data={"ok": False, "error": "not_in_channel"}))
+
+    def record(channel: str, text: str, token: str) -> None:
+        sent.append((channel, text))
+
+    def run(*args: str, now: dt.datetime = thu) -> int:
+        return daily.main(list(args), now=now)
+
+    orig = (daily.setup, daily.send, warning.fetch, os.environ.pop("SLACK_WARNING_CHANNEL", None))
+    daily.setup, daily.send, warning.fetch = (lambda name: None), record, fake_fetch
+    try:
+        with fresh_data_dir() as data:
+            assert run() == 1 and sent == []                          # 채널이 없으면 실패 — 실패 알림이 감
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert run("--dry-run") == 0                         # dry-run 은 채널 없이도 글만
+            assert out.getvalue().startswith(":warning: *지금 기상특보*\n*대설*\n• 경보 — 강원도"), out.getvalue()
+            assert "(12/10 08:00 기준)_" in out.getvalue(), out.getvalue()
+            assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
+
+            os.environ["SLACK_WARNING_CHANNEL"] = "C_WARN"
+            assert run() == 0 and [c for c, _ in sent] == ["C_WARN"], sent
+            text = sent[0][1]
+            assert "*강풍*" in text and "풍랑" not in text and "\n\n_특보 · 기상청 기상특보 발효현황 (" in text, text
+            assert run() == 0 and len(sent) == 1                      # 같으면 올리지 않음
+            # 같은 시도 안에서 시군만 줄고 예비특보 때만 바뀜 — 올리지 않음
+            current[0] = [dataclasses.replace(alerts[0], region="강원도(고성군산지)"),
+                          dataclasses.replace(alerts[1], starts="2026-12-09 오후(12~18시)"), *alerts[2:]]
+            assert run() == 0 and len(sent) == 1
+            current[0] = alerts[:1]                                   # 예비특보·강풍이 풀림
+            assert run() == 0 and len(sent) == 2 and "강풍" not in sent[1][1]
+            current[0] = [dataclasses.replace(alerts[0], level="주의보")]    # 수준이 바뀜
+            assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원도" in sent[2][1], sent[2]
+            current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림
+            assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(daily.LIFTED), sent[3]
+            assert run() == 0 and len(sent) == 4                      # 해제는 한 번만
+            current[0] = None
+            assert run() == 1 and len(sent) == 4                      # 못 받으면 실패
+
+            current[0] = alerts                                       # 월요일 아침 — 주간 게시가 실어 기록만
+            assert run(now=mon) == 0 and len(sent) == 4
+            assert run(now=mon.replace(hour=12)) == 0 and len(sent) == 4    # 12시 — 아침 뒤 바뀐 것 없음
+            current[0] = alerts[:1]
+            daily.send = refuse
+            assert run(now=mon.replace(hour=12)) == 1                 # 전송 실패
+            daily.send = record
+            assert run(now=mon.replace(hour=12)) == 0 and len(sent) == 5   # 기록하지 않았으니 다음 회차에 올림
+    finally:
+        daily.setup, daily.send, warning.fetch = orig[:3]
+        os.environ.pop("SLACK_WARNING_CHANNEL", None)
+        if orig[3] is not None:
+            os.environ["SLACK_WARNING_CHANNEL"] = orig[3]
+    print("[ok] 매일 특보 게시 — 주간과 같은 문단, 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
+          " 월요일 아침은 기록만, 채널 없음·수집 실패·전송 실패는 실패(전송 실패는 다음에 다시)")
+
+
 def test_warning_mention() -> None:
     """특보 멘션 — 전국·구역·도시·종류(여럿)로 거름, 시도 여럿인 칸은 그 시도만, 풍랑은 물을 때만, 날씨 질문은 날씨로, 기준은 받은 시각."""
     import requests
@@ -3451,6 +3532,7 @@ if __name__ == "__main__":
     test_typhoon_map()
     test_warning()
     test_warning_weekly()
+    test_warning_daily()
     test_warning_mention()
     test_warning_note()
     test_admin_merge()

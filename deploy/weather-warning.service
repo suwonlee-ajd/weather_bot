@@ -1,0 +1,16 @@
+# 매일 특보 (타이머가 부르는 일회성 반복 실행) — 종류·수준·시도가 앞서 올린 것과 바뀌었을 때만 SLACK_WARNING_CHANNEL 에 게시
+[Unit]
+Description=Weather Warning - daily post
+After=network-online.target
+Wants=network-online.target
+# 실패하면 SLACK_ALERT_CHANNEL 로 알림 (deploy/weather-alert@.service)
+OnFailure=weather-alert@%N.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/workspace/weather_bot
+EnvironmentFile=%h/workspace/weather_bot/.env
+Environment=TZ=Asia/Seoul
+ExecStart=%h/workspace/weather_bot/deploy/run-warning.sh
+StandardOutput=journal
+StandardError=journal

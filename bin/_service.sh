@@ -4,7 +4,7 @@
 #   직접     유닛이 없으면 멘션 봇만 백그라운드로 띄우고 PID 파일로 끔 — 되살림·예약 없음
 
 MENTION_UNIT=weather-mention.service
-TIMER_UNITS=(weather-weekly.timer weather-cleanup.timer)
+TIMER_UNITS=(weather-weekly.timer weather-warning.timer weather-cleanup.timer)
 PIDFILE="$ROOT/data/mention.pid"
 # 직접 띄울 때의 콘솔 출력 — 파이썬이 뜨기 전 실패(.env·venv) 확인용, 띄울 때마다 비움
 CONSOLE="$ROOT/logs/weather-mention.console.log"

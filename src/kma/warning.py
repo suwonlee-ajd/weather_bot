@@ -19,6 +19,7 @@ from src.common.cache import get_or_set
 from src.common.store import refreshed
 from src.common.text import bold, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
+from src.kma.regions import Region, region_by_key
 
 URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
@@ -84,6 +85,11 @@ def current(now: dt.datetime, timeout: float = TIMEOUT_SEC) -> tuple[dt.datetime
                       errors=ERRORS, error_ttl=CURRENT_RETRY_SEC)
 
 
+def covered(region: Region) -> Region:
+    """특보를 보여줄 구역 — 영서·영동은 강원 전체로 거르므로(위 shortcut) 이름도 강원으로."""
+    return region_by_key("강원") if region.key in ("영서", "영동") else region
+
+
 def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
     """구역(regions 키)에 걸린 특보만, 지역 칸도 그 구역 시도만 남김. 표에 없는 키(전국)는 그대로."""
     words = _PROVINCES.get(key)
@@ -101,12 +107,12 @@ def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:
     """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 예비특보 지역 앞에는 예고된 때를 붙임."""
     kinds: dict[str, dict[str, list[str]]] = {}
     for a in alerts:
-        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
+        level, region = ("예비특보", f"{when_label(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
         kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
     return kinds
 
 
-def _when(text: str) -> str:
+def when_label(text: str) -> str:
     """«2026-12-09 오전(06~12시)» → «*12/9(수) 오전(06~12시)*». 읽지 못하면 그대로."""
     try:
         day = dt.date.fromisoformat(text[:10])

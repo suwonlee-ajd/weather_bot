@@ -46,7 +46,7 @@ REGIONS: tuple[Region, ...] = (
     Region("충북", "충북", "131", CHUNGBUK,
            aliases=("충청북도", "청주")),
     Region("전남", "광주·전남", "156", JEONNAM,
-           aliases=("광주", "전라남도", "여수", "목포", "순천")),
+           aliases=("광주", "전라남도", "전남광주", "여수", "목포", "순천")),
     Region("전북", "전북", "146", JEONBUK,
            aliases=("전라북도", "전주", "군산")),
     Region("경남", "부산·울산·경남", "159", GYEONGNAM,

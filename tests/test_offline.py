@@ -3293,6 +3293,55 @@ def test_warning_note() -> None:
     print("[ok] 날씨 속 특보 — 그 구역 육상 특보 한 줄(풍랑 빼고), 동네는 그 시도만, 산 답에도, 캐시는 timeout 마다, 못 받으면 빠짐")
 
 
+def test_admin_merge() -> None:
+    """2026-07-01 광주·전남 통합 — 1개월 전망은 «전남광주통합시» 로(이름은 앞뒤 공백째 옴, 없는 지역은 전국 값 대신 오류),
+    동 검색의 «광주 …»·«전남 …» 은 전남광주통합특별시 안에서 찾음."""
+    import xml.etree.ElementTree as ET
+
+    import src.mention.answer as answer_mod
+    from src.common.cache import clear
+    from src.kma import outlook
+    from src.kma.dong_zone import _split_wide
+    from src.kma.regions import region_by_key
+
+    def area(kind, name, values, normal=""):
+        rng = f"<week1_local_{kind}_similarRange>{normal}</week1_local_{kind}_similarRange>" if normal else ""
+        vals = "".join(f"<week1_local_{kind}_{s}>{v}</week1_local_{kind}_{s}>"
+                       for s, v in zip(("minVal", "similarVal", "maxVal"), values, strict=True))
+        return f"<local_{kind}><local_{kind}_name> {name} </local_{kind}_name>{rng}{vals}</local_{kind}>"
+
+    xml = ("<rss><channel><item><description><header><ydate>2026-12-10</ydate>"
+           "<date>2026년 12월 14일 ~ 2027년 1월 10일</date></header><body>"
+           "<week1_period>12.14.~12.20.</week1_period><week1_weather_review>대륙고기압 (주평균기온) …</week1_weather_review>"
+           + area("ta", "전국(제주도,북한제외)", (20, 40, 40), "-0.4~1.8")
+           + area("ta", "전남광주통합시", (10, 30, 60), "2.4~4.2")
+           + area("rn", "전국(제주도,북한제외)", (20, 40, 40))
+           + area("rn", "전남광주통합시", (30, 40, 30))
+           + "</body></description></item></channel></rss>")
+    orig = outlook._latest_xml
+    outlook._latest_xml = lambda now: (ET.fromstring(xml), "https://example.test/outlook.xml")
+    try:
+        clear()
+        jeonnam = outlook.fetch_outlook("전남")
+        week = jeonnam.weeks[0]
+        assert jeonnam.region == "전남광주통합시", jeonnam.region
+        assert (week.temp_normal, week.temp_odds, week.rain_odds) == ("2.4~4.2", (10, 30, 60), (30, 40, 30)), week
+        assert outlook.fetch_outlook("전국").weeks[0].temp_odds == (20, 40, 40)
+        try:
+            outlook.fetch_outlook("충북")                       # 표에 없는 지역 — 전국 값을 충북 것처럼 내지 않음
+            raise AssertionError("없는 지역인데 오류가 나지 않음")
+        except outlook.OutlookError:
+            pass
+        assert "1개월 전망을 가져오지 못했습니다" in answer_mod._outlook_reply(region_by_key("충북"), "충북 다음 달")
+    finally:
+        outlook._latest_xml = orig
+        clear()
+
+    assert _split_wide("전남여수") == ("전남광주통합특별시", "여수")
+    assert _split_wide("광주북구") == ("전남광주통합특별시", "북구")
+    print("[ok] 광주·전남 통합 — 1개월 전망 지역 이름(공백·없는 지역은 오류), 동 검색의 시도 약칭")
+
+
 def test_typhoon_map() -> None:
     """태풍 예상 경로 지도 — 시각·중심기압 글자, 경로표에 있는 반경만 그리고 범례도 그만큼, 기압선은 일기도로."""
     from dataclasses import replace
@@ -3404,4 +3453,5 @@ if __name__ == "__main__":
     test_warning_weekly()
     test_warning_mention()
     test_warning_note()
+    test_admin_merge()
     print("\n전부 통과")

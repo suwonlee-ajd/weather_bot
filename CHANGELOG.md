@@ -9,6 +9,24 @@
   옛 버전에는 이 파일이 없거나 새 항목이 없으므로 checkout 전에 읽음
 - 괄호 안 `#N` 은 GitHub PR 번호
 
+## 0.8.4 — 2026-12-10 (#17)
+
+### 추가
+- **매일 특보 게시.** 평일 08:00·12:00 에 주간 게시의 «지금 기상특보» 문단(육상 특보·예비특보, 해상 풍랑 뺌)을 따로 올림 —
+  종류·수준·시도가 앞서 올린 것과 바뀌었을 때만(같은 시도 안의 시군·예비특보 때만 바뀐 것은 올리지 않음), 모두 풀리면 해제
+  한 줄(한 번). 월요일 08:00 은 주간 게시가 실어 기록만 하고, 주말은 쉼. 채널은 `SLACK_WARNING_CHANNEL`(주간 채널과 따로).
+  마지막으로 올린 종류·수준·시도는 `data/cache/warning-daily.json`
+- `bin/stop.sh` 가 등록되지 않은 유닛은 건너뜀 — 새 타이머를 아직 복사하지 않은 서버에서 멈추지 않게
+
+### 올릴 때
+1. `.env` 에 `SLACK_WARNING_CHANNEL=C…` — 봇이 그 채널에 있어야 함
+2. 유닛 파일을 다시 복사하고 `systemctl --user daemon-reload` — 순서는 [«코드 갱신»](deploy/DEPLOY.md#코드-갱신)
+3. `./deploy/run-warning.sh --dry-run` 으로 올릴 글을 본 뒤(전송·기록 없음) `systemctl --user enable --now weather-warning.timer`.
+   켜지 않으면 돌지 않음. 타이머가 시간대(`Asia/Seoul`)를 적어 systemd 235 이상이 필요함
+
+### 되돌릴 때
+- `systemctl --user disable --now weather-warning.timer` 먼저 — 옛 버전에는 `src.weekly.daily` 가 없어 타이머가 돌면 실패 알림이 감
+
 ## 0.8.3 — 2026-12-10 (#16)
 
 ### 수정

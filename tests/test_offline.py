@@ -2305,6 +2305,8 @@ def test_snow_data() -> None:
     assert [s.name for s in stations.stations_in_region("영동")] == ["속초", "북강릉"]
     assert [s.name for s in stations.stations_in_zone("1168064000")] == ["서울"]
     assert stations.stations_in_zone("3611000000") == ()                  # 세종 — 관측 지점 없음
+    # 광주·전남은 전남광주통합특별시(12) — 옛 코드(29·46)로 두면 광주 동네 답에 첫눈 한 줄이 나오지 않음
+    assert [s.name for s in stations.stations_in_zone("1230000000")] == ["광주", "목포", "여수", "흑산도"]
     assert stations.find_station("강릉 첫눈 왔어").name == "북강릉" and stations.find_station("첫눈 언제") is None
     # 포털이 가끔 한 번만 늦음 — retries 만큼 더 받고, 그래도 안 되면 실패
     from types import SimpleNamespace

@@ -4,21 +4,14 @@ from __future__ import annotations
 import datetime as dt
 import logging
 
-import requests
-
-from src.common.cache import get_or_set
 from src.common.text import bold, short_date
 from src.kma import warning
-from src.kma.page import ScrapeError
 from src.kma.regions import NATIONWIDE, REGIONS, Region, extract_region, region_by_key
 from src.mention.parse import WARNING_RE, WEATHER_ASK_RE
 from src.mention.reply import Reply
 from src.mention.texts import self_mention
 
 log = logging.getLogger("weather-mention")
-
-CACHE_TTL_SEC = 300      # 특보는 수시로 바뀜 — 몰린 멘션만 한 번 받기로 묶음
-ERRORS = (requests.RequestException, ScrapeError)
 
 
 def warning_theme(query: str, now: dt.datetime) -> Reply | None:
@@ -30,12 +23,12 @@ def warning_theme(query: str, now: dt.datetime) -> Reply | None:
     if WEATHER_ASK_RE.search(query) and region is not NATIONWIDE:
         return None
     try:
-        alerts = get_or_set(("warning",), CACHE_TTL_SEC, warning.fetch, errors=ERRORS, error_ttl=60)
-    except ERRORS as exc:
+        at, alerts = warning.current(now)
+    except warning.ERRORS as exc:
         log.warning("특보 수집 실패: %s", exc)
         return Reply("기상청 특보를 가져오지 못했습니다. 잠시 뒤 다시 불러 주세요.")
     kind = next((k for k in warning.KINDS if k in query), None)
-    return Reply(_text(alerts, region, kind, now))
+    return Reply(_text(alerts, region, kind, at))
 
 
 def _region(query: str) -> Region:
@@ -47,13 +40,13 @@ def _region(query: str) -> Region:
     return region_by_key("강원") if region.key in ("영서", "영동") else region
 
 
-def _text(alerts: list[warning.Alert], region: Region, kind: str | None, now: dt.datetime) -> str:
+def _text(alerts: list[warning.Alert], region: Region, kind: str | None, at: dt.datetime) -> str:
     sea = kind in warning.SEA_WARNINGS
     place = NATIONWIDE if sea else region          # 바다 구역은 시도로 거를 수 없음
     picked = [a for a in alerts if (a.kind == kind if kind else a.kind not in warning.SEA_WARNINGS)]
     shown = warning.in_region(picked, place.key)
     what = f"{kind}특보" if kind else "기상특보"
-    stamp = f"{short_date(now.date())} {now:%H:%M} 기준"
+    stamp = f"{short_date(at.date())} {at:%H:%M} 기준"
 
     if not shown:
         lines = [f"지금 *{place.label}* 에는 {what}가 없습니다 (예비특보 포함, {stamp})."]

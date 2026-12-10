@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 import requests
 from bs4 import BeautifulSoup
 
+from src.common.cache import get_or_set
 from src.common.store import refreshed
 from src.common.text import bold, short_day_label
 from src.kma.page import BASE, ScrapeError, _get_soup
@@ -23,6 +24,9 @@ URL = f"{BASE}/w/wnuri-fct2021/weather/warning.do"
 CRITERIA_URL = f"{BASE}/w/forecast/guide/standard.do"
 SOURCE = "기상청 기상특보 발효현황"
 TIMEOUT_SEC = 10.0
+CURRENT_TTL_SEC = 300        # 특보는 수시로 바뀜 — 몰린 멘션만 한 번 받기로 묶음
+CURRENT_RETRY_SEC = 60       # 못 받으면 1분 동안 같은 실패 — 멘션마다 다시 받지 않게
+ERRORS = (requests.RequestException, ScrapeError)
 
 KINDS = ("강풍", "풍랑", "호우", "대설", "건조", "폭풍해일", "지진해일", "한파", "태풍", "황사", "폭염")
 # 지역이 바다 구역(«동해중부앞바다(…)») — 이름만 길게 늘어서 따로 묻지 않으면 빼고, 육지 지역으로 거르지 않음
@@ -68,7 +72,14 @@ def parse(soup: BeautifulSoup) -> list[Alert]:
 
 
 def fetch(timeout: float = TIMEOUT_SEC) -> list[Alert]:
+    """늘 새로 받음 — 주간 게시. 멘션은 몇 분 다시 쓰는 current()."""
     return parse(_get_soup(URL, timeout=timeout))
+
+
+def current(now: dt.datetime, timeout: float = TIMEOUT_SEC) -> tuple[dt.datetime, list[Alert]]:
+    """(받은 시각, 특보). 몇 분은 받은 것을 다시 씀 — 멘션이 몰려도 한 번. 받은 시각은 처음 부른 쪽의 now."""
+    return get_or_set("warning-current", CURRENT_TTL_SEC, lambda: (now, fetch(timeout)),
+                      errors=ERRORS, error_ttl=CURRENT_RETRY_SEC)
 
 
 def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
@@ -119,5 +130,4 @@ def parse_criteria(soup: BeautifulSoup) -> Criteria:
 
 def criteria(timeout: float = TIMEOUT_SEC) -> None:
     """늘 다시 받아 남긴 것과 견줌(바뀌면 덮어쓰고 로그). 못 받으면 그대로 둠."""
-    refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)),
-              errors=(requests.RequestException, ScrapeError))
+    refreshed("warning-criteria", lambda: parse_criteria(_get_soup(CRITERIA_URL, timeout=timeout)), errors=ERRORS)

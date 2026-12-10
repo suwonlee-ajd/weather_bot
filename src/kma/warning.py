@@ -100,8 +100,22 @@ def covered(region: Region) -> Region:
 def in_region(alerts: Iterable[Alert], key: str) -> list[Alert]:
     """구역(regions 키)에 걸린 특보만, 지역 칸도 그 구역 시도만 남김. 표에 없는 키(전국)는 그대로."""
     words = _PROVINCES.get(key)
-    if words is None:
-        return list(alerts)
+    return list(alerts) if words is None else _within(alerts, words)
+
+
+def in_province(alerts: Iterable[Alert], name: str) -> list[Alert]:
+    """시도 이름(«서울특별시», «전남광주통합특별시») 의 특보만 — 구역(서울·인천·경기)보다 좁게.
+    shortcut: 시도 없이 나오는 섬 구역(서해5도·울릉도 등)은 빠짐 — 섬 동네까지 보려면 시도마다 섬을 붙여야 함."""
+    return _within(alerts, tuple(w for words in _PROVINCES.values() for w in words if w in name))
+
+
+def provinces(alerts: Iterable[Alert]) -> list[str]:
+    """지역 칸의 시도 머리(«강원도», «전남광주통합시»)를 나온 차례대로."""
+    return list(dict.fromkeys(p.split("(")[0].strip() for a in alerts for p in _PART_RE.findall(a.region)))
+
+
+def _within(alerts: Iterable[Alert], words: tuple[str, ...]) -> list[Alert]:
+    """지역 칸의 시도 머리에 words 가 든 것만, 지역 칸도 그 시도만 남김."""
     kept = []
     for a in alerts:
         parts = [p.strip() for p in _PART_RE.findall(a.region) if any(w in p.split("(")[0] for w in words)]

@@ -3156,6 +3156,7 @@ def test_warning_mention() -> None:
     from src.kma import warning
     from src.mention.warning.reply import warning_theme
 
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     now = dt.datetime(2026, 12, 8, 9, 30, tzinfo=KST)
     calls: list = []
 
@@ -3185,12 +3186,16 @@ def test_warning_mention() -> None:
         assert "제주도먼바다(제주도남서쪽안쪽먼바다)" in sea and "지역으로 거르지 않고" in sea
         assert warning_theme("대설특보라는데 강원 날씨 어때", now) is None          # 지역 날씨는 날씨 답으로
         assert warning_theme("내일 서울 예보", now) is None                         # «예보» 는 특보가 아님
+        assert ask("한파주의보 있어?").startswith("지금 *전국* 에는 한파특보가 없습니다")    # «파주» 는 도시가 아님
         # 기준 시각은 받은 시각 — 3분 뒤 물어도 캐시의 09:30
         assert "(12/8 09:30 기준)" in ask("특보", now + dt.timedelta(minutes=3))
         assert len(calls) == 1, "몰린 멘션은 한 번만 받음"
         # 경기 광주는 광주·전남이 아님 — 시도 머리만 봄
         gyeonggi = [warning.Alert("호우", "주의보", "경기도(광주시,하남시)", "2026-07-01 10:00")]
         assert warning.in_region(gyeonggi, "전남") == [] and warning.in_region(gyeonggi, "수도권") == gyeonggi
+        assert "경상북도" not in str(warning.in_region(alerts, "영동"))              # 영동도 표에 있음 — 전국이 아님
+        islands = [warning.Alert("강풍", "주의보", "흑산도.홍도", "2026-12-10 05:00")]  # 시도 없이 나오는 섬 구역
+        assert warning.in_region(islands, "전남") == islands
 
         clear()
         warning._get_soup = lambda url, timeout: (_ for _ in ()).throw(requests.ConnectionError("down"))

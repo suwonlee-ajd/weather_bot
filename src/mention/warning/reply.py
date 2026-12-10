@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import re
 
 from src.common.text import bold, short_date
 from src.kma import warning
@@ -12,6 +13,8 @@ from src.mention.reply import Reply
 from src.mention.texts import self_mention
 
 log = logging.getLogger("weather-mention")
+
+_KIND_RE = re.compile("|".join(warning.KINDS))
 
 
 def warning_theme(query: str, now: dt.datetime) -> Reply | None:
@@ -32,11 +35,13 @@ def warning_theme(query: str, now: dt.datetime) -> Reply | None:
 
 
 def _region(query: str) -> Region:
-    region, _ = extract_region(query)
+    # 특보 낱말을 지우고 찾음 — «한파주의보» 의 «파주» 를 도시로 읽지 않게
+    bare = WARNING_RE.sub(" ", _KIND_RE.sub(" ", query))
+    region, _ = extract_region(bare)
     if region is None:       # 구역 이름이 없으면 구역의 도시로 (수원 → 서울·인천·경기)
-        flat = query.replace(" ", "")
+        flat = bare.replace(" ", "")
         region = next((r for r in REGIONS[1:] if any(c in flat for c in r.cities)), NATIONWIDE)
-    # shortcut: 영서·영동은 강원 전체 — warning.PROVINCES 참고
+    # 영서·영동을 물어도 강원 전체 특보를 보여주므로(kma/warning shortcut) 제목도 강원으로
     return region_by_key("강원") if region.key in ("영서", "영동") else region
 
 

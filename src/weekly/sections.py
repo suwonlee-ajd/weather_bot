@@ -152,10 +152,10 @@ def warning_block(ctx: Context) -> Block | None:
     warning.criteria()
     kinds: dict[str, dict[str, list[str]]] = {}
     for a in warning.fetch():
-        if a.kind not in SEA_WARNINGS:
-            ahead = a.level == "예비"
-            kinds.setdefault(a.kind, {}).setdefault("예비특보" if ahead else a.level, []).append(
-                f"{_when(a.starts)} {a.region}" if ahead else a.region)
+        if a.kind in SEA_WARNINGS:
+            continue
+        level, region = ("예비특보", f"{_when(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
+        kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
     if not kinds:
         return None
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")

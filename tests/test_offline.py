@@ -1560,15 +1560,24 @@ def test_disk_cache() -> None:
         assert store.kept("t-2026", lambda: "새 표", **codec) == "새 표"
         assert store.kept("t-2026", again, **codec) == "새 표"
 
-        # refreshed — 늘 다시 받음. 처음엔 남기고, 바뀌면 덮어쓰고, 못 받으면 남긴 것을, 남긴 것도 없으면 None
+        # refreshed — 늘 다시 받음. 처음엔 남기고, 바뀌면 덮어쓰고, 못 받으면 그대로 둠
         def fail() -> dict:
             raise ValueError("점검")
 
-        assert store.refreshed("t-rule", fail, errors=(ValueError,)) is None
-        assert store.refreshed("t-rule", lambda: {"a": "1"}, errors=(ValueError,)) == {"a": "1"}
-        assert store.refreshed("t-rule", lambda: {"a": "2"}, errors=(ValueError,)) == {"a": "2"}
-        assert store.refreshed("t-rule", fail, errors=(ValueError,)) == {"a": "2"}
-        assert json.loads((cache / "t-rule.json").read_text(encoding="utf-8")) == {"a": "2"}
+        def rule() -> dict | None:
+            path = cache / "t-rule.json"
+            return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+        store.refreshed("t-rule", fail, errors=(ValueError,))
+        assert rule() is None
+        store.refreshed("t-rule", lambda: {"a": "1"}, errors=(ValueError,))
+        assert rule() == {"a": "1"}
+        store.refreshed("t-rule", lambda: {"a": "2"}, errors=(ValueError,))
+        store.refreshed("t-rule", fail, errors=(ValueError,))
+        assert rule() == {"a": "2"}
+        (cache / "t-rule.json").write_text('["x"]', encoding="utf-8")        # dict 가 아닌 JSON — 견주지 않고 덮어씀
+        store.refreshed("t-rule", lambda: {"a": "3"}, errors=(ValueError,))
+        assert rule() == {"a": "3"}
         os.environ["DATA_DIR"] = "data"                     # 상대 경로는 저장소 기준 — 어디서 띄워도 같은 자리
         assert store.cache_dir() == pathlib.Path(__file__).resolve().parents[1] / "data" / "cache"
     print("[ok] 디스크 캐시 — 다음 실행은 파일에서, None·실패는 남기지 않음, 깨진 파일은 다시 만듦, refreshed 는 늘 견줌")

@@ -568,6 +568,7 @@ def test_snow_advice() -> None:
     from src.advice.rules import build_advice, precip_kind
     from src.advice.topics import topic_advice
     from src.kma.dong_forecast import DongForecast, HourlyPoint
+    from src.kma.page import Narrative
     from src.mention.weather.region import _tip_lines
     from src.weekly.body import _weather_paragraph, theme_paragraph
 
@@ -628,6 +629,11 @@ def test_snow_advice() -> None:
         assert [sum(m in x for x in wet) for m in ("있어", "와서", "오는")].count(2) == 0, wet
     # 멘션 답 — 관심사가 비·눈을 말했으면 일반 조언의 비·눈은 빠짐. 이모지는 문장 첫머리(12/14 비)
     assert _tip_lines(mixed, [], "야외", "서울")[1:] == [":umbrella_with_rain_drops: " + topic_advice("야외", mixed)[0].text]
+    # 예보관 특이사항은 관심사 답이 길어도 남고, 수치 조언만 셋에 맞춤
+    cold_week = [day(d.date, d.sky, lo=-6, hi=2) for d in week]
+    lines = _tip_lines(cold_week, [Narrative("통보문", "", None, ["○ 한파 유의", "○ 태풍 영향"])], "옷차림", "서울")
+    assert [x.split()[0] for x in lines[1:]] == [":cold_face:", ":snowman:", ":snow_cloud:", ":umbrella_with_rain_drops:",
+                                               ":cyclone:", ":snowflake:"], lines
     chores = topic_advice("빨래", [day(mon, "흐림, 비/눈")])[0]
     assert chores.emoji == ":snow_cloud:" and chores.text.startswith("*12/14*에 비나 눈 소식이 있어"), chores
 

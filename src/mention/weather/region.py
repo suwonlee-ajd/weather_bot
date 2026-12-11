@@ -59,8 +59,10 @@ def _tip_lines(scoped: list[ScrapedDay], narratives: list[Narrative], topic: str
     seen = {x.emoji for x in tips}
     if seen & (wet := {emoji for emoji, _ in PRECIP_ADVICE.values()}):
         seen |= wet
-    tips += [t for t in build_advice(scoped, narrative_lines, region_key)
-             if t.emoji not in seen][: 3 - len(tips)]
+    general = [t for t in build_advice(scoped, narrative_lines, region_key) if t.emoji not in seen]
+    # 예보관 특이사항(태풍·한파 등, kind 없음)은 자르지 않음 — 관심사 답이 길어도 위험 신호는 남김
+    special = [t for t in general if not t.kind]
+    tips += special + [t for t in general if t.kind][: max(0, 3 - len(tips) - len(special))]
     return ["", *(f"{t.emoji} {t.text}" for t in tips)] if tips else []
 
 

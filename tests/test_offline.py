@@ -579,9 +579,12 @@ def test_notice_daily_sky() -> None:
     assert daily_sky(["○ (내일~모레, 31~1일) 눈"], d(2026, 12, 30)) == \
         {d(2026, 12, 31): "흐림, 눈", d(2027, 1, 1): "흐림, 눈"}
     assert daily_sky(["○ (내일, 9일) 빗방울 또는 눈날림"], d(2026, 12, 8)) == {d(2026, 12, 9): mixed}
+    # «대비»·«비교적»·«비슷» 의 «비» 는 비가 아님
+    assert daily_sky(["○ (내일, 9일) 비교적 맑음, 강풍에 대비", "○ (모레, 10일) 평년과 비슷, 눈이 내리겠음"],
+                     d(2026, 12, 8)) == {d(2026, 12, 9): "맑음", d(2026, 12, 10): "흐림, 눈"}
     picked = lines_for_dates(lines, d(2026, 12, 8), {d(2026, 12, 10)})
     assert picked == [lines[0], lines[2], lines[4]], picked   # 날짜를 못 읽은 줄은 그대로 둠
-    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈")
+    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈, 낱말 «비»만")
 
 
 def test_forecast_validation() -> None:

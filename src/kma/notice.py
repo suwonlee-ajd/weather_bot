@@ -33,11 +33,18 @@ SKY_CANON = {"흐리": "흐림", "구름많": "구름많음", "구름 많": "구
              "대체로 맑": "맑음", "맑": "맑음"}
 
 
-RAIN_WORDS = ("비", "소나기", "빗방울")   # '빗방울' 처럼 약한 표현도 비로 봄 — 우산 여부가 갈림
+RAIN_WORDS = ("소나기", "빗방울")   # '빗방울' 처럼 약한 표현도 비로 봄 — 우산 여부가 갈림
+PARTICLES = ("", "이", "가", "은", "는", "도", "나", "이나", "와", "과", "로", "으로", "을", "를")
+
+
+def _says(text: str, noun: str) -> bool:
+    """«비»·«눈» 이 조사만 붙은 낱말로 나옴 — «대비»·«비교적»·«비슷» 의 «비» 는 아님."""
+    return any(w.startswith(noun) and w[len(noun):] in PARTICLES for w in re.findall(r"[가-힣]+", text))
 
 
 def _sky_from_line(text: str) -> str | None:
-    rain, snow = any(w in text for w in RAIN_WORDS), "눈" in text
+    rain = _says(text, "비") or any(w in text for w in RAIN_WORDS)
+    snow = _says(text, "눈") or "눈날림" in text
     base = next((SKY_CANON[w] for w in SKY_WORDS if w in text), None)
     if not (rain or snow):
         return base

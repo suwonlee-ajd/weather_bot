@@ -554,6 +554,101 @@ def test_advice() -> None:
     print("[ok] 생활 조언 — 일교차·폭염·한파·비·특이사항, 근거 없으면 침묵")
 
 
+def test_snow_advice() -> None:
+    """눈은 비와 따로 — 형태별 문구, 눈이 앞, 동네예보 하루 비/눈."""
+    from types import SimpleNamespace
+
+    from src.advice.phrases import (
+        RAIN_LINES,
+        RAIN_SNOW_LINES,
+        SNOW_LINES,
+        UMBRELLA_SNOW_LINES,
+        WEAR_SNOW_LINES,
+    )
+    from src.advice.rules import build_advice, precip_kind
+    from src.advice.topics import topic_advice
+    from src.kma.dong_forecast import DongForecast, HourlyPoint
+    from src.kma.page import Narrative
+    from src.mention.weather.region import _tip_lines
+    from src.weekly.body import _weather_paragraph, theme_paragraph
+
+    def day(d, sky=None, pop=None, lo=11, hi=16):      # 기온 조언이 걸리지 않는 날
+        return SimpleNamespace(date=d, tmin_lo=lo, tmin_hi=lo, tmax_lo=hi, tmax_hi=hi, sky=sky, pop=pop,
+                               tmin_mid=None, tmax_mid=None)
+
+    kinds = {"흐리고 눈": "눈", "흐림, 비/눈": "비/눈", "눈/비": "비/눈", "흐리고 비": "비", "소나기": "비",
+             "흐림, 눈": "눈", "맑음": None}
+    assert {sky: precip_kind(day(None, sky)) for sky in kinds} == kinds
+    assert precip_kind(day(None, "흐림", 70)) == "비" and precip_kind(day(None, "흐림", 30)) is None
+
+    # 눈 문구에 비가 섞이지 않음
+    for line in (*SNOW_LINES[0], *SNOW_LINES[1], *UMBRELLA_SNOW_LINES, *WEAR_SNOW_LINES):
+        assert "비" not in line, line
+
+    mon = dt.date(2026, 12, 14)
+    week = [day(mon, "흐리고 비"), day(mon + dt.timedelta(days=1), "흐림, 비/눈"),
+            day(mon + dt.timedelta(days=2), "흐리고 눈"), day(mon + dt.timedelta(days=3), "맑음")]
+    tips = build_advice(week)
+    assert [(t.kind, t.emoji) for t in tips] == [
+        ("눈", ":snowman:"), ("비/눈", ":snow_cloud:"), ("비", ":umbrella_with_rain_drops:")], tips
+    assert "*12/16*" in tips[0].fact and tips[0].act in SNOW_LINES[1], tips[0]
+    assert "*12/15*" in tips[1].fact and tips[1].act in RAIN_SNOW_LINES[1], tips[1]
+    assert "*12/14*" in tips[2].fact and tips[2].act in RAIN_LINES[1], tips[2]
+    forms = [table[0].index(t.fact.replace(day_, "{days}"))
+             for t, table, day_ in zip(tips, (SNOW_LINES, RAIN_SNOW_LINES, RAIN_LINES), ("*12/16*", "*12/15*", "*12/14*"))]
+    assert len(set(forms)) == 3, forms                     # 나란히 나와도 꼴이 다름
+    # 셋까지 — 기온 조언이 끼면 비가 빠짐
+    cold = build_advice([day(d.date, d.sky, lo=-6, hi=2) for d in week])
+    assert [t.kind for t in cold] == ["추위", "눈", "비/눈"], cold
+
+    text = theme_paragraph(build_advice([day(mon, "흐리고 눈", lo=-5, hi=1)]))
+    assert "같은 날은 눈이 오겠습니다." in text and "비가" not in text, text
+    text = theme_paragraph(build_advice([day(mon, "흐림, 비/눈")]))
+    assert text.startswith("*12/14(월)에는* 비나 눈이 오겠습니다. ") and text.endswith(":snow_cloud:"), text
+    text = theme_paragraph(build_advice([day(mon, "흐리고 비"), day(mon + dt.timedelta(days=2), "흐리고 눈")]))
+    assert text.startswith("*12/14(월)에는* 비가 오고, *12/16(수)에는* 눈이 오겠습니다. "), text
+    assert text.count("겠습니다.") == 1 and any(text.endswith(f"{a} :snowman:") for a in SNOW_LINES[1]), text
+
+    def paragraph(*skies):
+        days = [day(mon + dt.timedelta(days=i), s) for i, s in enumerate(skies)]
+        return _weather_paragraph(SimpleNamespace(morning_range=None, noon_range=None, days=days,
+                                                  narratives=[], area="전국"))
+
+    assert paragraph("흐리고 비", "맑음") == "중간중간 비가 지나가겠습니다."
+    assert paragraph("맑음", "흐리고 눈") == "중간중간 눈이 오겠습니다."
+    assert paragraph("흐리고 비", "흐리고 눈") == "중간중간 비나 눈이 오겠습니다."
+
+    mixed = [day(mon, "흐리고 비"), day(mon + dt.timedelta(days=1), "흐리고 눈"), day(mon + dt.timedelta(days=2), "맑음")]
+    umbrella = topic_advice("우산", mixed)
+    assert [t.emoji for t in umbrella] == [":snowman:", ":umbrella_with_rain_drops:"], umbrella
+    assert "*12/15*" in umbrella[0].text and "비" not in umbrella[0].text, umbrella[0]
+    assert [t.emoji for t in topic_advice("옷차림", mixed)][1:] == [":snowman:", ":umbrella_with_rain_drops:"]
+    assert topic_advice("야외", mixed)[0].text == "*12/14*에 비, *12/15*에 눈 소식이 있습니다. *12/16*이 나아 보여요."
+    for shift in range(3):                                # 한 칸씩 민 옷차림 줄끼리 꼴이 다름(있어 · 와서 · 오는)
+        wet = [t.text for t in topic_advice("옷차림", [day(d.date + dt.timedelta(days=shift), d.sky) for d in mixed])[1:]]
+        assert [sum(m in x for x in wet) for m in ("있어", "와서", "오는")].count(2) == 0, wet
+    # 멘션 답 — 관심사가 비·눈을 말했으면 일반 조언의 비·눈은 빠짐. 이모지는 문장 첫머리(12/14 비)
+    assert _tip_lines(mixed, [], "야외", "서울")[1:] == [":umbrella_with_rain_drops: " + topic_advice("야외", mixed)[0].text]
+    # 예보관 특이사항은 관심사 답이 길어도 남고, 수치 조언만 셋에 맞춤
+    cold_week = [day(d.date, d.sky, lo=-6, hi=2) for d in week]
+    lines = _tip_lines(cold_week, [Narrative("통보문", "", None, ["○ 한파 유의", "○ 태풍 영향"])], "옷차림", "서울")
+    assert [x.split()[0] for x in lines[1:]] == [":cold_face:", ":snowman:", ":snow_cloud:", ":umbrella_with_rain_drops:",
+                                               ":cyclone:", ":snowflake:"], lines
+    chores = topic_advice("빨래", [day(mon, "흐림, 비/눈")])[0]
+    assert chores.emoji == ":snow_cloud:" and chores.text.startswith("*12/14*에 비나 눈 소식이 있어"), chores
+
+    def label(*skies):
+        at = dt.datetime(2026, 12, 14, tzinfo=KST)
+        points = [HourlyPoint(at + dt.timedelta(hours=3 * i), 1.0, s, 60, 80) for i, s in enumerate(skies)]
+        return DongForecast("역삼1동", "1168064000", "", points).daily_summary()[0][3]
+
+    assert label("흐림", "비", "흐림", "눈") == "비/눈"
+    assert label("흐림", "비", "비", "흐림") == "비"
+    assert label("눈", "흐림", "흐림", "흐림") == "눈"
+    assert label("흐림", "흐림", "구름많음", "흐림") == "흐림"
+    print("[ok] 눈 조언 — 눈 · 비/눈 · 비 따로, 눈이 앞, 본문·멘션 관심사·동네예보 하루 날씨")
+
+
 def test_resolve_date() -> None:
     """'14일' 같은 표기를 기준일 근처 실제 날짜로 되돌림 (월 넘어감 포함)."""
     assert _resolve_date(14, dt.date(2026, 9, 10)) == dt.date(2026, 9, 14)
@@ -579,9 +674,12 @@ def test_notice_daily_sky() -> None:
     assert daily_sky(["○ (내일~모레, 31~1일) 눈"], d(2026, 12, 30)) == \
         {d(2026, 12, 31): "흐림, 눈", d(2027, 1, 1): "흐림, 눈"}
     assert daily_sky(["○ (내일, 9일) 빗방울 또는 눈날림"], d(2026, 12, 8)) == {d(2026, 12, 9): mixed}
+    # «대비»·«비교적»·«비슷» 의 «비» 는 비가 아님
+    assert daily_sky(["○ (내일, 9일) 비교적 맑음, 강풍에 대비", "○ (모레, 10일) 평년과 비슷, 눈이 내리겠음"],
+                     d(2026, 12, 8)) == {d(2026, 12, 9): "맑음", d(2026, 12, 10): "흐림, 눈"}
     picked = lines_for_dates(lines, d(2026, 12, 8), {d(2026, 12, 10)})
     assert picked == [lines[0], lines[2], lines[4]], picked   # 날짜를 못 읽은 줄은 그대로 둠
-    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈")
+    print("[ok] 통보문 하늘상태 — 묶인 날짜, 비/눈, 낱말 «비»만")
 
 
 def test_forecast_validation() -> None:
@@ -3397,6 +3495,7 @@ if __name__ == "__main__":
     test_explicit_date()
     test_phrase_rotation()
     test_advice()
+    test_snow_advice()
     test_resolve_date()
     test_notice_daily_sky()
     test_forecast_validation()

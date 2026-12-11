@@ -5,7 +5,7 @@ import datetime as dt
 import logging
 from dataclasses import replace
 
-from src.advice.rules import build_advice
+from src.advice.rules import PRECIP_ADVICE, build_advice
 from src.advice.topics import topic_advice
 from src.common.text import day_label, range_text
 from src.kma.notice import lines_for_dates
@@ -54,10 +54,15 @@ def _tip_lines(scoped: list[ScrapedDay], narratives: list[Narrative], topic: str
                region_key: str) -> list[str]:
     narrative_lines = [line for n in narratives for line in n.lines]
     tips = topic_advice(topic, scoped, region_key) if topic else []
-    # 겹침은 이모지로 가림 — 문구는 날마다 달라 문장으로 견주면 우산 조언이 두 줄 나감
+    # 겹침은 이모지로 가림 — 문구는 날마다 달라 문장으로 견주면 우산 조언이 두 줄 나감.
+    # 관심사 답이 비·눈을 말했으면 형태가 달라도 다시 말하지 않음
     seen = {x.emoji for x in tips}
-    tips += [t for t in build_advice(scoped, narrative_lines, region_key)
-             if t.emoji not in seen][: 3 - len(tips)]
+    if seen & (wet := {emoji for emoji, _ in PRECIP_ADVICE.values()}):
+        seen |= wet
+    general = [t for t in build_advice(scoped, narrative_lines, region_key) if t.emoji not in seen]
+    # 예보관 특이사항(태풍·한파 등, kind 없음)은 자르지 않음 — 관심사 답이 길어도 위험 신호는 남김
+    special = [t for t in general if not t.kind]
+    tips += special + [t for t in general if t.kind][: max(0, 3 - len(tips) - len(special))]
     return ["", *(f"{t.emoji} {t.text}" for t in tips)] if tips else []
 
 

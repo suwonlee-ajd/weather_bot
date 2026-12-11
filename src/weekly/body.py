@@ -5,14 +5,15 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field
 
-from src.advice.phrases import TEMP_STEMS
+from src.advice.phrases import PRECIP_STEMS, TEMP_STEMS
 from src.advice.rules import (
     BIG_SPREAD,
+    MIXED,
     RAIN,
     Advice,
     build_advice,
     first_three,
-    rainy_days,
+    precip_days,
 )
 from src.common.text import short_day_label
 from src.season.narrative import nearest_first
@@ -92,7 +93,7 @@ def _weather_paragraph(week: WeekForecast) -> str:
     spreads = [
         d.tmax_mid - d.tmin_mid for d in week.days if d.tmin_mid is not None and d.tmax_mid is not None
     ]
-    rainy = rainy_days(week.days)
+    wet = list(precip_days(week.days))
 
     weather: list[str] = []
     if morning and noon:
@@ -113,8 +114,10 @@ def _weather_paragraph(week: WeekForecast) -> str:
         weather.append(f'기상청은 "*{headline}*"{quote_josa(headline)} 전하고 있습니다.')
     elif spreads and max(spreads) >= BIG_SPREAD:
         weather.append("낮과 아침의 기온차가 큰 한 주가 되겠습니다.")
-    elif rainy:
-        weather.append("중간중간 비가 지나가겠습니다.")
+    elif wet:
+        kind = wet[0] if len(wet) == 1 else MIXED
+        what = "비가 지나가" if kind == RAIN else PRECIP_STEMS[kind]
+        weather.append(f"중간중간 {what}겠습니다.")
     else:
         weather.append("날씨는 큰 변화 없이 이어지겠습니다.")
     return " ".join(weather)
@@ -143,12 +146,12 @@ THEME_SENTENCES = 2               # 많으면 잔소리가 됨
 def theme_paragraph(tips: list[Advice]) -> str:
     """조언을 한 문단으로 엮음 — 같은 날짜·권하는 말이 거듭 나오지 않게 묶음.
 
-    기온은 날이 달라도 한 문장, 비는 앞과 같은 날이면 «같은 날은», 날짜 없는 조언은 이모지(종류)당 하나.
+    기온·비눈은 날이 달라도 각각 한 문장, 앞과 같은 날이면 «같은 날은», 날짜 없는 조언은 이모지(종류)당 하나.
     굵게는 조사까지 감쌈(*10/7(수)에는*) — 닫는 별표 바로 뒤에 글자가 붙으면 슬랙이 굵게로 읽지 않음.
     """
     groups: dict[object, list[Advice]] = {}
     for i, tip in enumerate(tips):
-        key = "기온" if tip.kind in TEMP_STEMS else i if tip.dates else tip.emoji
+        key = "기온" if tip.kind in TEMP_STEMS else "강수" if tip.kind in PRECIP_STEMS else i if tip.dates else tip.emoji
         groups.setdefault(key, []).append(tip)
     if not groups:
         return "이번 주도 무탈하게 보내시길 바랍니다. :sunny:"
@@ -162,11 +165,14 @@ def theme_paragraph(tips: list[Advice]) -> str:
     prev: tuple = ()
     for group in picked:
         lead = group[0]
-        if lead.kind == RAIN:
-            label = first_three([short_day_label(d) for d in lead.dates], "·")
-            when = "같은 날은" if lead.dates == prev else f"*{label}에는*"
-            sentences.append(f"{when} 비가 오겠습니다. {lead.act}")
-            prev = lead.dates
+        if lead.kind in PRECIP_STEMS:
+            # «*12/14(월)에는* 비가 오고, *12/16(수)에는* 눈이 오겠습니다» — 권하는 말은 미끄러운 쪽(lead)
+            clause = "고, ".join(
+                ("같은 날은" if t.dates == prev else
+                 f"*{first_three([short_day_label(d) for d in t.dates], '·')}에는*") + f" {PRECIP_STEMS[t.kind]}"
+                for t in sorted(group, key=lambda t: t.dates[0]))
+            sentences.append(f"{clause}겠습니다. {lead.act}")
+            prev = lead.dates if len(group) == 1 else ()
         elif lead.kind in TEMP_STEMS:
             by_day: dict[dt.date, list[Advice]] = {}
             for t in sorted(group, key=lambda t: (t.dates[0], _TEMP_ORDER.index(t.kind))):

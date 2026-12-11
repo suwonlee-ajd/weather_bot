@@ -15,6 +15,8 @@ from src.advice.phrases import (
     COLD_LINES,
     HEAT_LINES,
     RAIN_LINES,
+    RAIN_SNOW_LINES,
+    SNOW_LINES,
     SPECIAL,
     SPREAD_LINES,
     WARM_LINES,
@@ -36,12 +38,12 @@ def _pick(options: tuple[T, ...], date: dt.date, region: str = "", shift: int = 
 
 # 권하는 말은 두 길이의 최소공배수 일마다 한 칸 더 밀어 모든 짝이 돌아오게 함 — 같은 날짜로만 돌리면 같은 줄끼리 묶임
 def _pick_pair(lines: tuple[tuple[str, ...], tuple[str, ...]], date: dt.date,
-               region: str = "") -> tuple[str, str] | None:
+               region: str = "", shift: int = 0) -> tuple[str, str] | None:
     facts, acts = lines
     if not facts or not acts:
         return None
-    shift = date.toordinal() // math.lcm(len(facts), len(acts))
-    return _pick(facts, date, region), _pick(acts, date, region, shift)
+    turn = date.toordinal() // math.lcm(len(facts), len(acts))
+    return _pick(facts, date, region, shift), _pick(acts, date, region, turn + shift)
 
 
 def first_three(labels: list[str], sep: str = ", ") -> str:
@@ -65,7 +67,14 @@ RAIN_LIKELY = 60       # 강수확률 (%)
 CHILLY_MORNING = 10.0  # 아침 최저 (도) — 평년 대비의 대용물
 
 
-RAIN = "비"
+RAIN, SNOW, MIXED = "비", "눈", "비/눈"
+
+# 순서가 우선순위 — 조언이 잘려도 눈이 남게. 이모지는 한파(:snowflake:)와 달라야 함 — 멘션 답이 이모지로 겹침을 거름
+PRECIP_ADVICE = {
+    SNOW: (":snowman:", SNOW_LINES),
+    MIXED: (":snow_cloud:", RAIN_SNOW_LINES),
+    RAIN: (":umbrella_with_rain_drops:", RAIN_LINES),
+}
 
 
 @dataclass
@@ -73,8 +82,8 @@ class Advice:
     emoji: str
     fact: str             # 사실. 관심사 조언은 한 줄 전부가 여기 듦
     act: str = ""         # 권하는 말
-    # 아래는 build_advice 의 기온·비 조언만 채움 — 주간 본문이 한 문단으로 엮을 때 씀
-    kind: str = ""        # TEMP_STEMS 의 키 또는 RAIN
+    # 아래는 build_advice 의 기온·강수 조언만 채움 — 주간 본문이 한 문단으로 엮을 때 씀
+    kind: str = ""        # TEMP_STEMS 또는 PRECIP_ADVICE 의 키
     dates: tuple[dt.date, ...] = ()
     value: float | None = None
 
@@ -91,10 +100,23 @@ def _spread(day) -> float | None:
     return sum(highs) / len(highs) - sum(lows) / len(lows)
 
 
-def rainy_days(days) -> list:
-    """강수확률이 높거나 하늘상태에 비·눈이 든 날."""
-    return [d for d in days if (d.pop or 0) >= RAIN_LIKELY
-            or any(w in (d.sky or "") for w in ("비", "눈", "소나기"))]
+def precip_kind(day) -> str | None:
+    """하늘상태 글자로 가른 강수 형태. 비와 눈이 다 들면 비/눈."""
+    sky = day.sky or ""
+    snow, rain = "눈" in sky, "비" in sky or "소나기" in sky
+    if snow:
+        return MIXED if rain else SNOW
+    # shortcut: 글자 없이 확률만 높으면 비로 봄 — 겨울엔 눈일 수 있음, 잦으면 기온으로 가를 것
+    return RAIN if rain or (day.pop or 0) >= RAIN_LIKELY else None
+
+
+def precip_days(days) -> dict[str, list]:
+    """강수 형태 → 날, PRECIP_ADVICE 순서."""
+    out: dict[str, list] = {kind: [] for kind in PRECIP_ADVICE}
+    for d in days:
+        if kind := precip_kind(d):
+            out[kind].append(d)
+    return {kind: ds for kind, ds in out.items() if ds}
 
 
 @dataclass(frozen=True)
@@ -126,7 +148,6 @@ def build_advice(days, narratives=None, region: str = "") -> list[Advice]:
     spreads = [(d, s) for d in usable if (s := _spread(d)) is not None]
     coldest = min(usable, key=lambda d: d.tmin_lo)
     hottest = max(usable, key=lambda d: d.tmax_hi)
-    rainy = rainy_days(usable)
 
     if spreads:
         worst, gap = max(spreads, key=lambda pair: pair[1])
@@ -144,10 +165,14 @@ def build_advice(days, narratives=None, region: str = "") -> list[Advice]:
         out.append(_dated(_Temp(":fallen_leaf:", "쌀쌀", CHILLY_LINES, labeled=False),
                           coldest.date, coldest.tmin_lo, region))
 
-    if rainy and (picked := _pick_pair(RAIN_LINES, rainy[0].date, region)):
-        fact, act = picked
-        out.append(Advice(":umbrella_with_rain_drops:", fact.format(days=_days_text(rainy)), act,
-                          RAIN, tuple(d.date for d in rainy)))
+    # 형태마다 같은 날짜에서 한 칸씩 밀어 고름 — 표의 같은 칸은 같은 꼴이라 나란히 나오면 되풀이가 됨
+    wet_by_kind = precip_days(usable)
+    first = min((ds[0].date for ds in wet_by_kind.values()), default=None)
+    for i, (kind, wet) in enumerate(wet_by_kind.items()):
+        emoji, lines = PRECIP_ADVICE[kind]
+        if picked := _pick_pair(lines, first, region, i):
+            fact, act = picked
+            out.append(Advice(emoji, fact.format(days=_days_text(wet)), act, kind, tuple(d.date for d in wet)))
 
     # 예보관 특이사항(태풍·한파 등)이 앞섬 — 뒤에 붙이면 [:3] 에서 잘려 위험한 쪽이 사라짐
     ref = usable[0].date

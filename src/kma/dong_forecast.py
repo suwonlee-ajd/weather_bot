@@ -48,11 +48,12 @@ class DongForecast:
             if len(pts) < 4 and date != min(by_date):
                 continue
             # 비·눈은 몇 시간만 있어도 그날의 날씨임 — 최빈값이면 «흐림» 에 묻힘
-            wet = next((w for w in ("비", "눈", "소나기") for x in skies if w in x), None)
+            # 비와 눈이 다 있으면 비/눈 — 비만 고르면 눈이 사라짐
+            rain = next((x for w in ("비", "소나기") for x in skies if w in x), None)
+            snow = next((x for x in skies if "눈" in x), None)
             out.append((
                 date, min(temps), max(temps),
-                next((x for x in skies if wet and wet in x), None)
-                or (max(set(skies), key=skies.count) if skies else "-"),
+                "비/눈" if rain and snow else rain or snow or (max(set(skies), key=skies.count) if skies else "-"),
                 max(pops) if pops else 0,
             ))
         return out

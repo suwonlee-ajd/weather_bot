@@ -6,10 +6,14 @@ from dataclasses import dataclass
 
 from src.advice.phrases import (
     UMBRELLA_NO_LINES,
-    UMBRELLA_YES_LINES,
+    UMBRELLA_RAIN_LINES,
+    UMBRELLA_RAIN_SNOW_LINES,
+    UMBRELLA_SNOW_LINES,
     WEAR_COLD_LINES,
     WEAR_MILD_LINES,
     WEAR_RAIN_LINES,
+    WEAR_RAIN_SNOW_LINES,
+    WEAR_SNOW_LINES,
     WEAR_SPREAD_LINES,
     WEAR_WARM_LINES,
 )
@@ -17,12 +21,17 @@ from src.advice.rules import (
     BIG_SPREAD,
     COLD_MORNING,
     HEAT_WAVE,
+    MIXED,
+    PRECIP_ADVICE,
+    RAIN,
+    SNOW,
     WARM_DAY,
     Advice,
     _days_text,
     _pick,
     _spread,
-    rainy_days,
+    precip_days,
+    precip_kind,
 )
 
 TOPICS: dict[str, tuple[str, ...]] = {
@@ -49,7 +58,8 @@ def detect_topic(text: str) -> str | None:
 class _Days:
     """조언의 근거 — 기온이 다 있는 날들과 거기서 뽑은 날."""
     usable: list
-    rainy: list
+    wet: dict[str, list]
+    fine: list
     clear: list
     low: float            # 가장 추운 아침
     high: float           # 가장 더운 낮
@@ -57,11 +67,27 @@ class _Days:
     region: str
 
 
+_UMBRELLA = {SNOW: UMBRELLA_SNOW_LINES, MIXED: UMBRELLA_RAIN_SNOW_LINES, RAIN: UMBRELLA_RAIN_LINES}
+_WEAR_WET = {SNOW: WEAR_SNOW_LINES, MIXED: WEAR_RAIN_SNOW_LINES, RAIN: WEAR_RAIN_LINES}
+
+
+def _wet_lines(w: _Days, tables: dict[str, tuple[str, ...]]) -> list[Advice]:
+    """형태마다 한 줄 — 한 칸씩 밀어 골라 줄끼리 같은 꼴이 되지 않게."""
+    return [Advice(PRECIP_ADVICE[kind][0], _pick(tables[kind], w.ref, w.region, i).format(days=_days_text(ds)))
+            for i, (kind, ds) in enumerate(w.wet.items())]
+
+
+def _wet_tip(w: _Days, tail: str, fine_tail: str) -> list[Advice]:
+    """«*12/14*에 비, *12/16*에 눈 소식이 {tail}» — 날짜 순. 갠 날이 있으면 뒤에 붙임."""
+    items = sorted(w.wet.items(), key=lambda pair: pair[1][0].date)
+    said = ", ".join(f"{_days_text(ds)}에 {'비나 눈' if kind == MIXED else kind}" for kind, ds in items)
+    if w.fine:
+        tail += f" {_days_text(w.fine)}{fine_tail}"
+    return [Advice(PRECIP_ADVICE[items[0][0]][0], f"{said} 소식이 {tail}")]
+
+
 def _umbrella(w: _Days) -> list[Advice]:
-    if w.rainy:
-        return [Advice(":umbrella_with_rain_drops:",
-                       _pick(UMBRELLA_YES_LINES, w.ref, w.region).format(days=_days_text(w.rainy)))]
-    return [Advice(":sunny:", _pick(UMBRELLA_NO_LINES, w.ref, w.region))]
+    return _wet_lines(w, _UMBRELLA) or [Advice(":sunny:", _pick(UMBRELLA_NO_LINES, w.ref, w.region))]
 
 
 def _wear(w: _Days) -> list[Advice]:
@@ -75,19 +101,12 @@ def _wear(w: _Days) -> list[Advice]:
         out = [Advice(":sunny:", _pick(WEAR_WARM_LINES, w.ref, w.region).format(t=hi))]
     else:
         out = [Advice(":relieved:", _pick(WEAR_MILD_LINES, w.ref, w.region).format(lo=lo, hi=hi))]
-    if w.rainy:
-        out.append(Advice(":umbrella_with_rain_drops:",
-                          _pick(WEAR_RAIN_LINES, w.ref, w.region).format(days=_days_text(w.rainy))))
-    return out
+    return out + _wet_lines(w, _WEAR_WET)
 
 
 def _outdoor(w: _Days) -> list[Advice]:
-    if w.rainy:
-        fine = [d for d in w.usable if d not in w.rainy]
-        tip = f"{_days_text(w.rainy)}에 비 소식이 있습니다."
-        if fine:
-            tip += f" {_days_text(fine)}이 나아 보여요."
-        return [Advice(":umbrella_with_rain_drops:", tip)]
+    if w.wet:
+        return _wet_tip(w, "있습니다.", "이 나아 보여요.")
     if w.high >= HEAT_WAVE:
         return [Advice(":sun_with_face:",
                        f"낮 최고 {w.high:.0f}도까지 올라 한낮 활동은 무리입니다. "
@@ -99,12 +118,8 @@ def _outdoor(w: _Days) -> list[Advice]:
 
 
 def _chores(w: _Days, topic: str) -> list[Advice]:
-    if w.rainy:
-        fine = [d for d in w.usable if d not in w.rainy]
-        tip = f"{_days_text(w.rainy)}에 비 소식이 있어 피하시는 게 좋겠습니다."
-        if fine:
-            tip += f" {_days_text(fine)}을 노려보세요."
-        return [Advice(":umbrella_with_rain_drops:", tip)]
+    if w.wet:
+        return _wet_tip(w, "있어 피하시는 게 좋겠습니다.", "을 노려보세요.")
     if w.clear:
         what = "잘 마르겠습니다" if topic == "빨래" else "괜찮겠습니다"
         return [Advice(":sunny:", f"{_days_text(w.clear)}이 맑아 {what}.")]
@@ -117,7 +132,8 @@ def topic_advice(topic: str, days, region: str = "") -> list[Advice]:
         return []
     w = _Days(
         usable=usable,
-        rainy=rainy_days(usable),
+        wet=precip_days(usable),
+        fine=[d for d in usable if not precip_kind(d)],
         clear=[d for d in usable if "맑" in (d.sky or "") and (d.pop or 0) < 30],
         low=min(d.tmin_lo for d in usable),
         high=max(d.tmax_hi for d in usable),

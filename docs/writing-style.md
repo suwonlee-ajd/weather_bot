@@ -2,7 +2,7 @@
 
 날씨를 사람이 읽을 문장으로 옮길 때의 기준. 사람이 쓰든, 모델이 쓰든, 코드가 내든 같은 기준을 따름.
 
-- 봇의 조언 문구 — [`src/advice/phrases.py`](../src/advice/phrases.py) 의 문구 표(`*_LINES`, 특이사항은 `SPECIAL`)와
+- 봇의 조언 문구 — [`src/advice/phrases.py`](../src/advice/phrases.py) 의 문구 표(`*_LINES`, 특이사항은 `SPECIAL`, 매일 특보 게시는 `WARNING_TIPS`)와
   [`src/advice/rules.py`](../src/advice/rules.py) 의 임계값
 - 주간 게시 본문 — [`src/weekly/body.py`](../src/weekly/body.py) 의 규칙 기반 본문과 [`src/weekly/writer.py`](../src/weekly/writer.py) 의 모델 지시문(`SYSTEM`)
 
@@ -134,5 +134,7 @@
 슬랙 게시는 본문 두 문단(1문단 날씨, 2문단 조언) + 특보·철 소식·태풍 문단(기상특보 · 벚꽃·장마·더위·태풍·단풍·눈) + 출처 줄. 상세는
 카드 이미지에. 1문단 끝은 모델이 쓰면 «~사오니» 같은 연결어미, 규칙 기반이면 문장으로 맺음 —
 규칙 기반 2문단은 «사실. 권하는 말.» 꼴의 조언이라 앞 문단을 이어받지 못함.
+매일 특보 게시도 같은 꼴 — 1문단은 지금 걸린 특보(시도·종류·수준), 2문단은 특보 종류마다 권하는 말(`WARNING_TIPS`, 두 문장까지),
+그 아래 «지금 기상특보» 문단과 출처 줄.
 
 묻지 않은 날짜는 넣지 않음. "모레"를 물었으면 모레를 답함.

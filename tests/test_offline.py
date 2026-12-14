@@ -3247,7 +3247,7 @@ def test_warning_weekly() -> None:
 
 
 def test_warning_daily() -> None:
-    """매일 특보 게시 — 주간과 같은 문단, 종류·수준·시도가 바뀔 때만, 모두 풀리면 해제 한 줄 한 번, 월요일 아침은 기록만."""
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 종류·수준·시도가 바뀔 때만, 해제 한 줄 한 번, 월요일 아침은 기록만."""
     import dataclasses
     import io
     from types import SimpleNamespace
@@ -3257,7 +3257,7 @@ def test_warning_daily() -> None:
     from slack_sdk.errors import SlackApiError
 
     from src.kma import warning
-    from src.weekly import daily
+    from src.weekly import daily, sections
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
@@ -3287,8 +3287,16 @@ def test_warning_daily() -> None:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 assert run("--dry-run") == 0                         # dry-run 은 채널 없이도 글만
-            assert out.getvalue().startswith(":warning: *지금 기상특보*\n*대설*\n• 경보 — 강원도"), out.getvalue()
-            assert "(12/10 08:00 기준)_" in out.getvalue(), out.getvalue()
+            # 주간 게시의 꼴 — 본문 두 문단(지금 특보 · 조언) → 특보 문단 → 출처 줄
+            assert out.getvalue().split("\n\n") == [
+                "지금 *강원도에* 대설경보, *서해5도에* 강풍주의보가 내려져 있습니다. 대설 예비특보도 나와 있습니다.",
+                ":snowman: 눈길·빙판길 운전은 피하시고 되도록 대중교통을 이용하세요. "
+                ":dash: 간판·공사장 근처를 지날 때 조심하시고 해안가는 피해 주세요.",
+                sections.warning_paragraph(alerts).to_slack(),
+                "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
+            ], out.getvalue()
+            ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
+            assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
             assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
 
             os.environ["SLACK_WARNING_CHANNEL"] = "C_WARN"
@@ -3323,7 +3331,7 @@ def test_warning_daily() -> None:
         os.environ.pop("SLACK_WARNING_CHANNEL", None)
         if orig[3] is not None:
             os.environ["SLACK_WARNING_CHANNEL"] = orig[3]
-    print("[ok] 매일 특보 게시 — 주간과 같은 문단, 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
+    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
           " 월요일 아침은 기록만, 채널 없음·수집 실패·전송 실패는 실패(전송 실패는 다음에 다시)")
 
 

@@ -19,7 +19,7 @@ from src.common.logsetup import setup
 log = logging.getLogger(__name__)
 
 LABELS = {"weather-weekly.service": "주간 날씨 게시", "weather-cleanup.service": "산출물·로그 정리",
-          "weather-mention.service": "멘션 봇"}
+          "weather-mention.service": "멘션 봇", "weather-warning.service": "매일 특보 게시"}
 MAX_LINES = 15
 MAX_CHARS = 2500   # 슬랙 한 메시지에서 읽힐 만큼만
 PICK = ("ERROR", "CRITICAL", "WARNING", "Traceback", "Error")

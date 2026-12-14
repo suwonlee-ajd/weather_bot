@@ -2,8 +2,8 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 0.8.4 |
-| 최종 수정 | 2026-12-11 |
+| 문서 버전 | 0.8.5 |
+| 최종 수정 | 2026-12-14 |
 
 `.claude/` 가 gitignore 라 저장소에 커밋되는 유일한 코드 스타일 문서임. 봇이 내보내는 문장의 문체는
 [`writing-style.md`](writing-style.md).
@@ -55,7 +55,7 @@
 | `kma/` | 기상청 수집 (광역 · 동네 · 전망 · 일기도 · 특보) | `common` |
 | `season/` | 단풍 · 첫눈 · 벚꽃 · 장마 · 더위 · 태풍 자료와 문장 · 지도 | `common` |
 | `advice/` | 수치에서 생활 조언 | (없음) |
-| `weekly/` | 주간 게시 — 헬스체크 · 영역 동시 실행·종합 · 날씨·카드·일기도·특보 영역 · 철 소식·태풍 영역 | `common` · `kma` · `season` · `advice` |
+| `weekly/` | 주간 게시 — 헬스체크 · 영역 동시 실행·종합 · 날씨·카드·일기도·특보 영역 · 철 소식·태풍 영역 · 매일 특보 게시(`daily`) · 특보 글(`warning_text`, 주간·매일이 같이 씀) | `common` · `kma` · `season` · `advice` |
 | `mention/` | 멘션 봇 | `common` · `kma` · `season` · `advice` |
 | `query/` | 조회 CLI (게시 없이 결과만) | `common` · `kma` · `season` |
 

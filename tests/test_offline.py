@@ -8,7 +8,7 @@ import pathlib
 import tempfile
 
 os.environ.setdefault("SLACK_BOT_TOKEN", "xoxb-test")
-os.environ.setdefault("SLACK_WEEKLY_CHANNEL", "C_TEST")
+os.environ.setdefault("SLACK_WEATHER_CHANNEL", "C_TEST")
 # 디스크 캐시(data/cache)가 실제 실행이 남긴 웨더아이 표를 돌려주지 않게 — 덮어씀(setdefault 아님)
 _DATA_DIR = tempfile.TemporaryDirectory(prefix="weather-bot-test-")
 os.environ["DATA_DIR"] = _DATA_DIR.name
@@ -993,24 +993,30 @@ def test_failure_alert() -> None:
     print("[ok] 실패 알림 — 오류 줄 · 유닛 이름 · 채널 없으면 건너뜀")
 
 
-def test_weekly_channel_fallback() -> None:
-    """주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 만 있는 .env 도 읽음, 새 이름이 우선."""
-    from src.common.config import weekly_channel
+def test_weather_channel_fallback() -> None:
+    """날씨 게시 채널 — 옛 이름(SLACK_WEEKLY_CHANNEL, SLACK_CHANNEL_ID)만 있는 .env 도 읽음, 새 이름이 우선."""
+    from src.common.config import weather_channel
 
-    saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
+    names = ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")
+    saved = {k: os.environ.pop(k, None) for k in names}
     try:
-        os.environ["SLACK_CHANNEL_ID"] = "C_OLD"
-        assert weekly_channel() == "C_OLD"
-        os.environ["SLACK_WEEKLY_CHANNEL"] = "C_NEW"
-        assert weekly_channel() == "C_NEW"
-        del os.environ["SLACK_WEEKLY_CHANNEL"], os.environ["SLACK_CHANNEL_ID"]
-        assert weekly_channel(required=False) == ""
+        os.environ["SLACK_CHANNEL_ID"] = "C_OLDEST"
+        assert weather_channel() == "C_OLDEST"
+        os.environ["SLACK_WEEKLY_CHANNEL"] = "C_OLD"
+        assert weather_channel() == "C_OLD"
+        os.environ["SLACK_WEATHER_CHANNEL"] = "C_NEW"
+        assert weather_channel() == "C_NEW"
+        os.environ["SLACK_WEATHER_CHANNEL"] = "C_NEW \r"                  # 윈도에서 고친 .env — 끝의 공백·CR 은 값이 아님
+        assert weather_channel() == "C_NEW"
+        for k in names:
+            del os.environ[k]
+        assert weather_channel(required=False) == ""
     finally:
         for k, v in saved.items():
             os.environ.pop(k, None)
             if v is not None:
                 os.environ[k] = v
-    print("[ok] 주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 도 읽음")
+    print("[ok] 날씨 게시 채널 — 옛 이름 SLACK_WEEKLY_CHANNEL · SLACK_CHANNEL_ID 도 읽음, 새 이름이 우선")
 
 
 def test_mention_startup_retry() -> None:
@@ -2312,6 +2318,7 @@ def test_weekly_health() -> None:
     assert health.check_slack("xoxb-1", "")[0] is False
 
     # 그림이 하나도 없으면(Chromium 실패 + 일기도 실패) 글만 — files_upload_v2 는 빈 첨부를 받지 않음
+    import json
     from types import SimpleNamespace
 
     import slack_sdk
@@ -2335,9 +2342,13 @@ def test_weekly_health() -> None:
         cfg = SimpleNamespace(slack_bot_token="xoxb-1", slack_channel_id="C1")
         assert post._send(pipeline.Post(fake_week(), "본문", []), cfg) == 0
         assert post._send(pipeline.Post(fake_week(), "본문", [fake_attachment("surf")]), cfg) == 0
+        with fresh_data_dir() as data:                        # 보낸 뒤 영역의 기록을 남김(특보 → 매일 특보)
+            rec = ("warning-daily", {"key": ["대설 경보 강원도"]})
+            assert post._send(pipeline.Post(fake_week(), "본문", [], [rec]), cfg) == 0
+            assert json.loads((data / "cache" / "warning-daily.json").read_text(encoding="utf-8")) == rec[1]
     finally:
         slack_sdk.WebClient = orig_web
-    assert sent == [("text", "본문"), ("files", 1)], sent
+    assert sent == [("text", "본문"), ("files", 1), ("text", "본문")], sent
     print("[ok] 헬스체크 — 슬랙 실패면 멈춤(dry-run 은 계속), Chromium 결과를 영역에 넘김, 그림 없으면 글만")
 
 
@@ -3217,10 +3228,12 @@ def test_warning() -> None:
 
 def test_warning_weekly() -> None:
     """주간 «지금 기상특보» — 종류별 머리줄 + 수준별 지역(기준 원문은 싣지 않음), 해상 풍랑 뺌, 기준 확인은 늘."""
+    from types import SimpleNamespace
+
     from bs4 import BeautifulSoup
 
     from src.kma import warning
-    from src.weekly import sections
+    from src.weekly import pipeline, sections
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     ctx = weekly_ctx(dt.date(2026, 12, 7), dt.date(2026, 12, 8))
@@ -3239,11 +3252,150 @@ def test_warning_weekly() -> None:
             "• 주의보 — 서해5도(백령도.대청도)",
         ], block.text
         assert block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)" and block.attachment is None
+        # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
+        assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
+        assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
         warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
         assert sections.warning_block(ctx) is None and checked == [1, 1]
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함),"
+          " 실은 특보는 보낸 뒤 매일 특보의 기록에")
+
+
+def test_warning_daily() -> None:
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 종류·수준·시도가 바뀔 때만, 해제 한 줄 한 번, 월요일은 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
+    import dataclasses
+    import io
+    from types import SimpleNamespace
+
+    import requests
+    from bs4 import BeautifulSoup
+    from slack_sdk.errors import SlackApiError
+
+    from src.advice.phrases import WARNING_TIPS
+    from src.common import store
+    from src.kma import warning
+    from src.weekly import daily, warning_text
+
+    alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
+    mon = dt.datetime(2026, 12, 14, 12, 0, tzinfo=KST)     # 월요일 아침은 타이머가 돌리지 않음
+    sent: list = []
+    current: list = [alerts]
+
+    def fake_fetch() -> list:
+        if current[0] is None:
+            raise requests.ConnectionError("기상청 응답 없음")
+        return current[0]
+
+    def refuse(channel: str, text: str, token: str) -> None:
+        raise SlackApiError("refused", SimpleNamespace(data={"ok": False, "error": "not_in_channel"}))
+
+    def record(channel: str, text: str, token: str) -> None:
+        sent.append((channel, text))
+
+    def run(*args: str, now: dt.datetime = thu) -> int:
+        return daily.main(list(args), now=now)
+
+    orig = (daily.setup, daily.send, warning.fetch)
+    saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
+    daily.setup, daily.send, warning.fetch = (lambda name: None), record, fake_fetch
+    try:
+        with fresh_data_dir() as data:
+            assert run() == 1 and sent == []                          # 채널이 없으면 실패 — 실패 알림이 감
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert run("--dry-run") == 0                         # dry-run 은 채널 없이도 글만
+            # 주간 게시의 꼴 — 본문 두 문단(지금 특보 · 조언) → 특보 문단 → 출처 줄
+            assert out.getvalue().split("\n\n") == [
+                "지금 *강원도에* 대설경보, *서해5도에* 강풍주의보가 내려져 있습니다. 대설 예비특보도 나와 있습니다.",
+                f":snowman: {WARNING_TIPS['대설'][1]['경보']} :dash: {WARNING_TIPS['강풍'][1]['주의보']}",
+                warning_text.warning_paragraph(alerts).to_slack(),
+                "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
+            ], out.getvalue()
+            # 시도가 같은 특보는 한 번에 — 시도가 다르면 따로
+            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4],
+                    dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]
+            assert warning_text._lead(both) == "지금 *강원도에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
+                warning_text._lead(both)
+            ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
+            assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
+            assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
+
+            os.environ["SLACK_WEATHER_CHANNEL"] = "C_WARN"
+            assert run() == 0 and [c for c, _ in sent] == ["C_WARN"], sent
+            text = sent[0][1]
+            assert "*강풍*" in text and "풍랑" not in text and "\n\n_특보 · 기상청 기상특보 발효현황 (" in text, text
+            assert run() == 0 and len(sent) == 1                      # 같으면 올리지 않음
+            # 같은 시도 안에서 시군만 줄고 예비특보 때만 바뀜 — 올리지 않음
+            current[0] = [dataclasses.replace(alerts[0], region="강원도(고성군산지)"),
+                          dataclasses.replace(alerts[1], starts="2026-12-09 오후(12~18시)"), *alerts[2:]]
+            assert run() == 0 and len(sent) == 1
+            current[0] = alerts[:1]                                   # 예비특보·강풍이 풀림
+            assert run() == 0 and len(sent) == 2 and "강풍" not in sent[1][1]
+            current[0] = [dataclasses.replace(alerts[0], level="주의보")]    # 수준이 바뀜
+            assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원도" in sent[2][1], sent[2]
+            current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림
+            assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(warning_text.LIFTED), sent[3]
+            assert run() == 0 and len(sent) == 4                      # 해제는 한 번만
+            current[0] = None
+            assert run() == 1 and len(sent) == 4                      # 못 받으면 실패
+
+            # 월요일 — 주간 게시가 보낸 뒤 실은 특보를 같은 기록에 남김(test_warning_weekly) → 12시엔 그 뒤 바뀐 것만
+            current[0] = alerts
+            store.save(warning_text.STATE, {"key": warning_text.posted_key(alerts)})
+            assert run(now=mon) == 0 and len(sent) == 4
+            current[0] = alerts[:1]
+            daily.send = refuse
+            assert run(now=mon) == 1                                  # 전송 실패
+            daily.send = record
+            assert run(now=mon) == 0 and len(sent) == 5               # 기록하지 않았으니 다음 회차에 올림
+            current[0] = alerts                                       # 기록을 못 남기면 실패 — 알림 없이 회차마다 되풀이하지 않게
+            orig_save, store.save = store.save, (lambda name, data: False)
+            try:
+                assert run(now=mon) == 1 and len(sent) == 6
+            finally:
+                store.save = orig_save
+            current[0] = []                       # 주말에 모두 풀림 — 주간 게시엔 특보가 없어 기록도 없음, 12시에 해제
+            assert run(now=mon) == 0 and len(sent) == 7 and sent[6][1].startswith(warning_text.LIFTED), sent[6]
+    finally:
+        daily.setup, daily.send, warning.fetch = orig
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
+          " 월요일은 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
+
+
+def test_warning_tips() -> None:
+    """매일 특보 2문단 — 발표기준의 종류×수준마다 권하는 말, 종류마다 가장 높은 수준, 높은 수준부터 두 문장, 없으면 맺음말."""
+    from src.advice.phrases import WARNING_TIPS
+    from src.kma.warning import Alert
+    from src.weekly.warning_text import CLOSING, _tips
+
+    # 2026-12 기상청 특보 발표기준(해상 풍랑 뺌) — 기준이 바뀌면 주간 게시가 로그로 알림, 그때 표와 함께 고칠 것
+    assert {kind: tuple(says) for kind, (_, says) in WARNING_TIPS.items()} == {
+        "강풍": ("주의보", "경보"), "호우": ("주의보", "경보"), "대설": ("주의보", "경보"), "건조": ("주의보", "경보"),
+        "폭풍해일": ("주의보", "경보"), "한파": ("주의보", "경보"), "태풍": ("주의보", "경보"), "황사": ("경보",),
+        "폭염": ("주의보", "경보", "중대경보"), "열대야": ("주의보",)}
+
+    def tips(*pairs):
+        return _tips([Alert(kind, level, "강원도", "") for kind, level in pairs])
+
+    def tip(kind, level):
+        return f"{WARNING_TIPS[kind][0]} {WARNING_TIPS[kind][1][level]}"
+
+    # 같은 종류는 가장 높은 수준만, 높은 수준이 앞, 두 문장까지
+    assert tips(("강풍", "주의보"), ("대설", "주의보"), ("대설", "경보")) == f"{tip('대설', '경보')} {tip('강풍', '주의보')}"
+    assert tips(("건조", "주의보"), ("강풍", "주의보"), ("한파", "경보")) == f"{tip('한파', '경보')} {tip('건조', '주의보')}"
+    # 예비특보는 그 종류의 첫 수준 말(황사는 경보뿐)
+    assert tips(("대설", "예비")) == tip("대설", "주의보") and tips(("황사", "예비")) == tip("황사", "경보")
+    # 표에 없는 종류·수준은 빼고(경고 로그), 남는 게 없으면 맺음말
+    assert tips(("지진해일", "경보"), ("열대야", "경보")) == CLOSING
+    assert tips(("지진해일", "경보"), ("폭염", "중대경보")) == tip("폭염", "중대경보")
+    print("[ok] 매일 특보 조언 — 발표기준 종류×수준, 종류마다 가장 높은 수준, 높은 수준부터 두 문장, 표에 없으면 맺음말")
 
 
 def test_warning_mention() -> None:
@@ -3506,7 +3658,7 @@ if __name__ == "__main__":
     test_writer_backend()
     test_mention_delivery()
     test_failure_alert()
-    test_weekly_channel_fallback()
+    test_weather_channel_fallback()
     test_mention_startup_retry()
     test_chart_download()
     test_footer_and_region_variation()
@@ -3550,6 +3702,8 @@ if __name__ == "__main__":
     test_typhoon_map()
     test_warning()
     test_warning_weekly()
+    test_warning_daily()
+    test_warning_tips()
     test_warning_mention()
     test_warning_note()
     test_admin_merge()

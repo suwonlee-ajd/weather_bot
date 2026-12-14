@@ -1,4 +1,4 @@
-# 실패 알림 — weather-weekly · weather-cleanup · weather-mention 의 OnFailure= 가 부름 (%i = 실패한 유닛 이름, .service 뺀 것).
+# 실패 알림 — weather-weekly · weather-warning · weather-cleanup · weather-mention 의 OnFailure= 가 부름 (%i = 실패한 유닛 이름, .service 뺀 것).
 # 받는 곳은 .env 의 SLACK_ALERT_CHANNEL. 비우면 보내지 않음.
 # systemd 가 MONITOR_UNIT · MONITOR_SERVICE_RESULT · MONITOR_EXIT_STATUS · MONITOR_INVOCATION_ID 를 넘김.
 [Unit]

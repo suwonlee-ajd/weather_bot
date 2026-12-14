@@ -54,7 +54,7 @@ sudo apt-get install -y fonts-noto-cjk          # 없으면 카드·지도 글�
 
 sudo -u weather cp .env.example .env
 sudo -u weather chmod 600 .env
-sudo -u weather vi .env                          # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEEKLY_CHANNEL
+sudo -u weather vi .env                          # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEATHER_CHANNEL
 ```
 
 > `WRITER=gemini`·`claude` 면 `uv sync` 마다 `--extra gemini`(또는 `claude`)를 함께 줌.
@@ -83,7 +83,7 @@ git clone <repo> ~/workspace/weather_bot
 cd ~/workspace/weather_bot
 
 uv sync --frozen                                  # .python-version 대로 받음 (모델 extra 는 §2 참고)
-cp .env.example .env                              # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEEKLY_CHANNEL
+cp .env.example .env                              # SLACK_BOT_TOKEN, SLACK_APP_TOKEN, SLACK_WEATHER_CHANNEL
 .venv/bin/python -m playwright install chromium   # --with-deps 는 sudo 가 필요해 뺌
 chmod 600 .env                                    # 토큰이 들어 있음
 ```
@@ -112,6 +112,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now weather-mention.service   # 멘션 봇 (상시)
 systemctl --user enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 systemctl --user enable --now weather-weekly.timer      # 주간 게시 (월 07:50)
+systemctl --user enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00, 월 12:00 만)
 # Actions 에 크론을 넣어 그쪽에서 게시한다면 weather-weekly.timer 는 켜지 않음 (§4)
 
 systemctl --user status weather-mention
@@ -119,7 +120,7 @@ systemctl --user list-timers 'weather-*'
 journalctl --user -u weather-mention -f
 ```
 
-**실패 알림.** 주간 게시·정리가 실패하거나 멘션 봇이 10분에 5번 죽으면 `weather-alert@.service` 가
+**실패 알림.** 주간 게시·매일 특보 게시·정리가 실패하거나 멘션 봇이 10분에 5번 죽으면 `weather-alert@.service` 가
 `.env` 의 `SLACK_ALERT_CHANNEL` 로 그 회차 로그를 보냄(위 `cp` 에 함께 들어감, enable 불필요).
 봇이 그 채널에 있어야 함. 시험하면 알림 채널에 실제로 올라감:
 
@@ -153,6 +154,7 @@ sudo systemctl daemon-reload
 
 sudo systemctl enable --now weather-mention.service   # 멘션 봇 (상시)
 sudo systemctl enable --now weather-weekly.timer      # 주간 게시 (월 07:50) — Actions 로 게시하면 켜지 않음 (§4)
+sudo systemctl enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00, 월 12:00 만)
 sudo systemctl enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 
 systemctl status weather-mention
@@ -160,17 +162,19 @@ systemctl list-timers 'weather-*'
 journalctl -u weather-mention -f
 ```
 
-정리 타이머는 꼭 켬 — 주간 게시·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
+정리 타이머는 꼭 켬 — 주간 게시·매일 특보·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
 loguru 의 회전(gz 압축 + 90일 폐기)은 자정을 넘겨 도는 멘션 봇에만 일어나고,
-`weekly-weather.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
+`weekly-weather.*` · `warning-daily.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
 90일 뒤 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 디스크 캐시(`data/cache/` — 웨더아이
-예상표 · 특보 발표기준)는 지우지 않음 — 파일마다 몇 KB 이고, 지우면 다음 실행이 다시 받음.
+예상표 · 특보 발표기준 · 매일 특보의 기록)는 지우지 않음 — 파일마다 몇 KB 이고, 예상표·기준은 지우면 다음 실행이 다시 받음.
+매일 특보의 기록(`warning-daily.json`)을 지우면 다음 회차가 지금 걸린 특보를 한 번 더 올림.
 
 주간 게시를 수동으로 한 번 돌려보려면:
 
 ```bash
 sudo systemctl start weather-weekly.service
 sudo systemctl start weather-cleanup.service   # 정리도 같은 방식
+sudo systemctl start weather-warning.service   # 매일 특보 — 앞서 올린 것과 바뀌었으면 실제로 올라감
 ```
 
 ## 4. 주간 게시는 한 곳에서만
@@ -217,7 +221,7 @@ tail -50 "$D"/weather-mention.error.$T.log      # 오류만 — 여기부터 봄
 tail -f  "$D"/weather-mention.$T.log            # 전체 흐름
 ```
 
-멘션 봇 로그는 자정에 회전해 gz 로 압축되고 90일 뒤 지워짐(loguru). 주간 게시·정리 로그는
+멘션 봇 로그는 자정에 회전해 gz 로 압축되고 90일 뒤 지워짐(loguru). 주간 게시·매일 특보·정리 로그는
 회전 없이 `.log` 로 남고, 정리 타이머(`bin/cleanup.py`)가 90일 뒤 지움.
 
 **파이썬이 뜨기도 전에 죽은 경우**(venv 경로, `.env` 누락, 권한)는 앱 로거가
@@ -226,6 +230,7 @@ tail -f  "$D"/weather-mention.$T.log            # 전체 흐름
 ```bash
 journalctl --user -u weather-mention -n 50            # systemd --user (root 서버는 --user 없이)
 journalctl --user -u weather-weekly --since "1 week ago"
+journalctl --user -u weather-warning --since today
 ```
 
 읽는 법은 [`docs/logging.md`](../docs/logging.md).
@@ -239,12 +244,12 @@ bin/start.sh             # 멘션 봇 + 타이머 (disable 해 둔 타이머는 
 bin/start.sh -r          # 코드를 갱신한 뒤 — 떠 있는 멘션 봇을 다시 띄움
 bin/start.sh mention     # 멘션 봇만 (timers 도 됨)
 bin/stop.sh              # 전부 끔. disable 은 하지 않아 재부팅하면 다시 켜짐
-bin/stop.sh timers       # 이번 주 게시만 건너뛸 때
+bin/stop.sh timers       # 이번 주 게시를 건너뛸 때 — 매일 특보·정리도 멈춤
 ```
 
 systemd 유닛이 등록돼 있으면(§3 · §3-A) 그 유닛을 켜고 끔. **유닛이 없으면 멘션 봇을
 백그라운드 프로세스로 직접 띄움** — 이때는 죽어도 되살아나지 않고, 재부팅하면 꺼지며,
-주간 게시·정리 예약도 없음. 콘솔 출력은 `logs/weather-mention.console.log`, PID 는
+주간 게시·매일 특보·정리 예약도 없음. 콘솔 출력은 `logs/weather-mention.console.log`, PID 는
 `data/mention.pid`. 스크립트 밖에서 띄운 멘션 봇이 있으면 경고함(한 멘션에 두 번 답함).
 
 ### 코드 갱신
@@ -269,7 +274,7 @@ bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 �
 > root 가 있는 서버라면 git 은 `sudo -u weather git …`, systemctl 은 `sudo systemctl …` 로 읽음.
 > 유닛 파일은 §3 처럼 `sed` 까지 해서 복사함.
 
-주간 게시와 정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
+주간 게시·매일 특보·정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
 
 ### 되돌리기
 
@@ -297,6 +302,8 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 # 주 중간에 «다음 주» 결과만 미리 보기 (슬랙 전송 없음)
 ./deploy/run-weekly.sh --dry-run --week-offset 1 --no-wait
+# 매일 특보 — 지금 올릴 글만 (전송·기록 없음, 종류·수준·시도가 앞서 올린 것과 같으면 아무것도 찍지 않음)
+./deploy/run-warning.sh --dry-run
 ```
 
 > 주 중간에 `weather-weekly.service` 를 그냥 돌리면 지난 요일을 비운 채 **실제로 게시됨**(빈 날 3일 이하).
@@ -310,9 +317,13 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 1. `journalctl --user -u weather-weekly --since "1 week ago"` — 유닛이 뜨긴 했나
 2. 떴는데 실패했다면 `logs/.../weekly-weather.error.*.log` 에 이유가 있음
 3. `봇이 채널에 없습니다` → 해당 채널에서 `/invite @날씨 알리미`
-4. `환경변수 SLACK_WEEKLY_CHANNEL 가 필요합니다` → `.env` 키 이름([`CHANGELOG.md`](../CHANGELOG.md) 0.7.0 «올릴 때»)
+4. `환경변수 SLACK_WEATHER_CHANNEL 가 필요합니다` → `.env` 키 이름([`CHANGELOG.md`](../CHANGELOG.md) 0.8.5 «올릴 때»)
 5. `기온을 얻지 못해` → 기상청 페이지 구조가 바뀌었을 수 있음.
    `LOG_LEVEL=DEBUG` 로 한 번 돌려 응답 크기를 봄(정상은 수십 KB)
+
+매일 특보가 안 올라왔다면 먼저 `journalctl --user -u weather-warning --since today` 와 `logs/.../warning-daily.*.log`.
+`특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다` 는 정상 — 바뀐 것이 없거나(같은 시도 안의 시군·예비특보
+때만 바뀐 것 포함) 월요일 아침 주간 게시가 이미 실었음. 나머지 줄은 [`docs/logging.md`](../docs/logging.md) «매일 특보».
 
 ## 참고
 

@@ -4,7 +4,7 @@
 #   직접     유닛이 없으면 멘션 봇만 백그라운드로 띄우고 PID 파일로 끔 — 되살림·예약 없음
 
 MENTION_UNIT=weather-mention.service
-TIMER_UNITS=(weather-weekly.timer weather-cleanup.timer)
+TIMER_UNITS=(weather-weekly.timer weather-warning.timer weather-cleanup.timer)
 PIDFILE="$ROOT/data/mention.pid"
 # 직접 띄울 때의 콘솔 출력 — 파이썬이 뜨기 전 실패(.env·venv) 확인용, 띄울 때마다 비움
 CONSOLE="$ROOT/logs/weather-mention.console.log"
@@ -101,7 +101,7 @@ show_status() {
     else
       echo "  멘션 봇  꺼짐"
     fi
-    echo "  타이머   systemd 유닛이 없어 주간 게시·정리는 예약되지 않습니다 (deploy/DEPLOY.md §3)"
+    echo "  타이머   systemd 유닛이 없어 주간 게시·매일 특보·정리는 예약되지 않습니다 (deploy/DEPLOY.md §3)"
     return 0
   fi
   local unit

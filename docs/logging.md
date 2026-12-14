@@ -9,6 +9,7 @@
 logs/2026/2026.09/weather-mention.2026-09-12.log         ← INFO 이상 전부
 logs/2026/2026.09/weather-mention.error.2026-09-12.log   ← WARNING 이상만
 logs/2026/2026.09/weekly-weather.2026-09-12.log          ← 월요일 정기 게시
+logs/2026/2026.09/warning-daily.2026-09-12.log           ← 매일 특보 (평일 08:00·12:00, 월 12:00)
 logs/2026/2026.09/cleanup.2026-09-12.log                 ← 매일 04:00 정리
 logs/2026/2026.09/weather-alert.2026-09-12.log           ← 실패 알림을 보낸 기록
      └연┘ └─연.월─┘ └────앱 이름────┘ └──날짜──┘
@@ -20,7 +21,7 @@ logs/2026/2026.09/weather-alert.2026-09-12.log           ← 실패 알림을 �
 | `*.{날짜}.log` | INFO 이상 전부. 오류 앞뒤 맥락이 필요할 때 |
 | `*.{날짜}.log.gz` | 멘션 봇의 지난 날짜 파일. 자정 회전 때 압축됨 — `zcat`·`zgrep` 으로 봄 |
 | `logs/weather-mention.console.log` | 유닛 없이 `bin/start.sh` 로 띄운 멘션 봇의 콘솔. 파이썬이 **뜨기 전에** 죽은 경우(venv 경로, `.env` 누락)를 봄. 띄울 때마다 비움 |
-| journal | systemd 로 돌면 콘솔 출력이 여기로 감. `journalctl --user -u weather-mention -n 50` (root 서버는 `sudo journalctl -u weather-mention -n 50`). 주간 게시·정리는 `-u weather-weekly` · `-u weather-cleanup`, 실패 알림은 `-u 'weather-alert@*'` |
+| journal | systemd 로 돌면 콘솔 출력이 여기로 감. `journalctl --user -u weather-mention -n 50` (root 서버는 `sudo journalctl -u weather-mention -n 50`). 주간 게시·매일 특보·정리는 `-u weather-weekly` · `-u weather-warning` · `-u weather-cleanup`, 실패 알림은 `-u 'weather-alert@*'` |
 
 ```bash
 D=logs/$(date +%Y)/$(date +%Y.%m)
@@ -31,8 +32,8 @@ tail -50 "$D"/weather-mention.error.$(date +%F).log
 조회부터 느려지기 때문.
 
 **회전·보관** — 자정을 넘겨 떠 있는 멘션 봇만 loguru 가 회전시킴. 그때 지난
-파일을 `gz` 로 압축하고 90일 지난 것을 지움. 한 번 돌고 끝나는 주간 게시·정리
-(`weekly-weather.*`·`cleanup.*`·`weather-alert.*`)는 회전이 일어나지 않아 `.log` 그대로 남고, 90일 뒤
+파일을 `gz` 로 압축하고 90일 지난 것을 지움. 한 번 돌고 끝나는 주간 게시·매일 특보·정리
+(`weekly-weather.*`·`warning-daily.*`·`cleanup.*`·`weather-alert.*`)는 회전이 일어나지 않아 `.log` 그대로 남고, 90일 뒤
 `bin/cleanup.py`(매일 04:00 `weather-cleanup.timer`)가 지움 —
 loguru 는 회전할 때만 압축·삭제하고, 프로세스가 끝날 때는 하지 않기 때문.
 위치는 `LOG_DIR` 환경변수로 옮길 수 있음. `logs/` 는 `.gitignore` 에 있음.
@@ -116,7 +117,7 @@ LOG_LEVEL=DEBUG .venv/bin/python -m src.query 부산
 - `Chromium 실행 실패` → 기록만. 카드·지도 없이 글과 일기도만 올라감
 
 ### `X 영역 실패 — 이 영역은 빠짐 (N초)`
-카드·일기도·벚꽃·장마·폭염·태풍·단풍·눈 중 하나가 실패해 그 영역만 뺀 것. 같은 줄의 traceback 이 원인 —
+카드·일기도·특보·벚꽃·장마·폭염·태풍·단풍·눈 중 하나가 실패해 그 영역만 뺀 것. 같은 줄의 traceback 이 원인 —
 대개 `요청 실패 …`(자료원 장애)라 코드 문제가 아님. 걸린 시간이 20초 안팎이면 자료원 시간 초과.
 `X 영역이 300초 안에 끝나지 않아` 는 영역 전체 한도(`SECTIONS_TIMEOUT_SEC`)를 넘긴 것.
 영역마다 `X 영역 완료` · `해당 없음`(철이지만 실을 것이 없음)도 INFO 로 남음.
@@ -135,6 +136,17 @@ LOG_LEVEL=DEBUG .venv/bin/python -m src.query 부산
   있어 그 줄만 실은 것. 서술에도 없으면 `태풍 영역 실패`
 - 원인에 `HTML 이 왔습니다 (경로 변경 의심)` · `형식 변경 의심` 이 있으면 날씨누리 태풍 지도가 읽는 파일의 자리나
   모양이 바뀐 것 — [`forecast-format.md`](forecast-format.md) «태풍» 을 보고 지도 스크립트와 견줌
+
+### 매일 특보 (`warning-daily`)
+회차마다 한 줄로 끝남.
+
+- `특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다` → **정상.** 같은 시도 안의 시군이나 예비특보 때만
+  바뀌어도 이 줄. 앞서 올린 것은 `data/cache/warning-daily.json`
+- `특보 게시 — 대설 경보 강원도, …` → 올림. `특보 게시 — 해제` 는 모두 풀려 해제 한 줄을 올린 것
+- `특보를 받지 못해 게시하지 않습니다 — …` → 기상청 장애(실패 알림이 감). 다음 회차가 다시 봄
+- `게시했지만 기록을 남기지 못했습니다 — …` → `data/cache/` 쓰기 권한·디스크를 봄. 고치기 전까지 회차마다 같은 글이 다시 올라감
+- `특보 조언 표에 없는 종류·수준 — …` (WARNING) → 기상청이 특보 종류·수준을 바꾼 것. 글은 그 말만 빼고 나감 —
+  `src/advice/phrases.py` 의 `WARNING_TIPS` 를 발표기준([`forecast-format.md`](forecast-format.md) «특보»)에 맞춤
 
 ### `슬랙 전송 실패 … error=not_in_channel`
 코드가 아니라 슬랙 설정. 해당 채널에서 봇을 초대함.
@@ -166,6 +178,7 @@ data/img/surf_2026091200.png           ← 기상청에서 받아 온 지상일�
 data/cache/weatheri-foliage-2026.json  ← 웨더아이 단풍 예상표를 읽은 결과 (정리하지 않음 — 아래)
 data/cache/weatheri-blossom-2026.json  ← 웨더아이 벚꽃 예상표를 읽은 결과 (정리하지 않음 — 아래)
 data/cache/warning-criteria.json      ← 기상청 특보 발표기준 (주간 게시마다 다시 받아 견주고, 바뀌면 덮어씀)
+data/cache/warning-daily.json         ← 매일 특보가 마지막으로 올린 종류·수준·시도 (주간 게시도 실은 특보를 여기 남김)
 ```
 
 **`data/cache/` 는 정리하지 않음.** 웨더아이 예상표(PDF)는 해마다 한 번 나오고 바뀌지 않으므로, 한 번
@@ -174,6 +187,8 @@ data/cache/warning-criteria.json      ← 기상청 특보 발표기준 (주간 
 주제·해마다 1KB 남짓이라 쌓여도 문제가 없고, 지우면 다음 실행이 다시 받을 뿐임. 웨더아이가 표를 고쳐
 올렸으면 그해 파일을 지움. 로그의 `디스크 캐시 사용 — …` · `디스크 캐시 저장 — …` 이 읽고 남긴 자리.
 특보 발표기준은 드물게 바뀌므로 주간 게시마다 다시 받아 남긴 것과 견줌 — 바뀌면 덮어쓰고 `warning-criteria 가 바뀌어 새로 남깁니다 — 대설, …` 경고를 남김. 못 받은 주는 그대로 둠.
+매일 특보의 기록(`warning-daily.json`)은 다시 받을 수 있는 자료가 아니라 «어디까지 올렸나» 임 — 지우면 다음 회차가
+지금 걸린 특보를 다시 올림(같은 특보가 한 번 더 올라갈 뿐 그 뒤는 평소대로).
 위치는 `DATA_DIR` 을 따름(상대 경로면 저장소 기준) — dry-run 의 `--data-dir` 은 산출물 PNG 만 옮김.
 
 **한 자리에 모으고 보존 기간만 파일명으로 가름.** 디렉터리를 나눠 봐야
@@ -242,7 +257,8 @@ bin/cleanup.py --days 30 --include-logs   # 로그까지 함께
 
 > `data/` 는 **산출물** 자리. 행정동 목록처럼 계속 변하는 참조 자료의
 > 스냅샷은 여기 두지 않음 — 그건 매번 기상청에서 받아 옴(`src/kma/dong_zone.py`).
-> 예외는 한 번 나오면 바뀌지 않는 웨더아이 예상표와, 바뀌었는지 견줄 특보 발표기준뿐(`data/cache/`).
+> 예외는 한 번 나오면 바뀌지 않는 웨더아이 예상표와, 바뀌었는지 견줄 특보 발표기준, 매일 특보가 어디까지 올렸는지의
+> 기록뿐(`data/cache/`).
 
 ## 시간대
 

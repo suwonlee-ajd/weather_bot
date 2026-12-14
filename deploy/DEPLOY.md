@@ -162,17 +162,19 @@ systemctl list-timers 'weather-*'
 journalctl -u weather-mention -f
 ```
 
-정리 타이머는 꼭 켬 — 주간 게시·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
+정리 타이머는 꼭 켬 — 주간 게시·매일 특보·정리 같은 일회성 실행의 로그를 지우는 주체가 이 타이머뿐임.
 loguru 의 회전(gz 압축 + 90일 폐기)은 자정을 넘겨 도는 멘션 봇에만 일어나고,
-`weekly-weather.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
+`weekly-weather.*` · `warning-daily.*` · `cleanup.*` 로그는 평범한 `.log` 로 남아 `bin/cleanup.py` 가
 90일 뒤 지움. dry-run 산출물(`data/img/`)도 이 타이머가 치움. 디스크 캐시(`data/cache/` — 웨더아이
-예상표 · 특보 발표기준)는 지우지 않음 — 파일마다 몇 KB 이고, 지우면 다음 실행이 다시 받음.
+예상표 · 특보 발표기준 · 매일 특보의 기록)는 지우지 않음 — 파일마다 몇 KB 이고, 예상표·기준은 지우면 다음 실행이 다시 받음.
+매일 특보의 기록(`warning-daily.json`)을 지우면 다음 회차가 지금 걸린 특보를 한 번 더 올림.
 
 주간 게시를 수동으로 한 번 돌려보려면:
 
 ```bash
 sudo systemctl start weather-weekly.service
 sudo systemctl start weather-cleanup.service   # 정리도 같은 방식
+sudo systemctl start weather-warning.service   # 매일 특보 — 앞서 올린 것과 바뀌었으면 실제로 올라감
 ```
 
 ## 4. 주간 게시는 한 곳에서만
@@ -219,7 +221,7 @@ tail -50 "$D"/weather-mention.error.$T.log      # 오류만 — 여기부터 봄
 tail -f  "$D"/weather-mention.$T.log            # 전체 흐름
 ```
 
-멘션 봇 로그는 자정에 회전해 gz 로 압축되고 90일 뒤 지워짐(loguru). 주간 게시·정리 로그는
+멘션 봇 로그는 자정에 회전해 gz 로 압축되고 90일 뒤 지워짐(loguru). 주간 게시·매일 특보·정리 로그는
 회전 없이 `.log` 로 남고, 정리 타이머(`bin/cleanup.py`)가 90일 뒤 지움.
 
 **파이썬이 뜨기도 전에 죽은 경우**(venv 경로, `.env` 누락, 권한)는 앱 로거가
@@ -228,6 +230,7 @@ tail -f  "$D"/weather-mention.$T.log            # 전체 흐름
 ```bash
 journalctl --user -u weather-mention -n 50            # systemd --user (root 서버는 --user 없이)
 journalctl --user -u weather-weekly --since "1 week ago"
+journalctl --user -u weather-warning --since today
 ```
 
 읽는 법은 [`docs/logging.md`](../docs/logging.md).
@@ -241,12 +244,12 @@ bin/start.sh             # 멘션 봇 + 타이머 (disable 해 둔 타이머는 
 bin/start.sh -r          # 코드를 갱신한 뒤 — 떠 있는 멘션 봇을 다시 띄움
 bin/start.sh mention     # 멘션 봇만 (timers 도 됨)
 bin/stop.sh              # 전부 끔. disable 은 하지 않아 재부팅하면 다시 켜짐
-bin/stop.sh timers       # 이번 주 게시만 건너뛸 때
+bin/stop.sh timers       # 이번 주 게시를 건너뛸 때 — 매일 특보·정리도 멈춤
 ```
 
 systemd 유닛이 등록돼 있으면(§3 · §3-A) 그 유닛을 켜고 끔. **유닛이 없으면 멘션 봇을
 백그라운드 프로세스로 직접 띄움** — 이때는 죽어도 되살아나지 않고, 재부팅하면 꺼지며,
-주간 게시·정리 예약도 없음. 콘솔 출력은 `logs/weather-mention.console.log`, PID 는
+주간 게시·매일 특보·정리 예약도 없음. 콘솔 출력은 `logs/weather-mention.console.log`, PID 는
 `data/mention.pid`. 스크립트 밖에서 띄운 멘션 봇이 있으면 경고함(한 멘션에 두 번 답함).
 
 ### 코드 갱신
@@ -271,7 +274,7 @@ bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 �
 > root 가 있는 서버라면 git 은 `sudo -u weather git …`, systemctl 은 `sudo systemctl …` 로 읽음.
 > 유닛 파일은 §3 처럼 `sed` 까지 해서 복사함.
 
-주간 게시와 정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
+주간 게시·매일 특보·정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
 
 ### 되돌리기
 
@@ -317,6 +320,10 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 4. `환경변수 SLACK_WEATHER_CHANNEL 가 필요합니다` → `.env` 키 이름([`CHANGELOG.md`](../CHANGELOG.md) 0.8.5 «올릴 때»)
 5. `기온을 얻지 못해` → 기상청 페이지 구조가 바뀌었을 수 있음.
    `LOG_LEVEL=DEBUG` 로 한 번 돌려 응답 크기를 봄(정상은 수십 KB)
+
+매일 특보가 안 올라왔다면 먼저 `journalctl --user -u weather-warning --since today` 와 `logs/.../warning-daily.*.log`.
+`특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다` 는 정상 — 바뀐 것이 없거나(같은 시도 안의 시군·예비특보
+때만 바뀐 것 포함) 월요일 아침 주간 게시가 이미 실었음. 나머지 줄은 [`docs/logging.md`](../docs/logging.md) «매일 특보».
 
 ## 참고
 

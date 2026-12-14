@@ -1,9 +1,9 @@
 #!/bin/bash
 # 날씨 봇을 끔.
 #
-#   bin/stop.sh               전부 — 멘션 봇과 타이머(주간 게시 · 정리)
+#   bin/stop.sh               전부 — 멘션 봇과 타이머(주간 게시 · 매일 특보 · 정리)
 #   bin/stop.sh mention       멘션 봇만
-#   bin/stop.sh timers        타이머만 — 이번 주 게시를 건너뛸 때
+#   bin/stop.sh timers        타이머만 — 이번 주 게시를 건너뛸 때(매일 특보도 멈춤)
 #
 # systemd 유닛이 있으면 유닛을, 없으면 bin/start.sh 가 직접 띄운 봇을 끔.
 # 끄기만 하고 disable 하지 않음 — 재부팅하면 enable 된 유닛은 다시 켜짐.

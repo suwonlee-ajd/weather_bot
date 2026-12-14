@@ -101,7 +101,7 @@ show_status() {
     else
       echo "  멘션 봇  꺼짐"
     fi
-    echo "  타이머   systemd 유닛이 없어 주간 게시·정리는 예약되지 않습니다 (deploy/DEPLOY.md §3)"
+    echo "  타이머   systemd 유닛이 없어 주간 게시·매일 특보·정리는 예약되지 않습니다 (deploy/DEPLOY.md §3)"
     return 0
   fi
   local unit

@@ -13,10 +13,10 @@ UA = "weather-bot/1.0 (+Slack bot)"
 
 
 def _env(key: str, default: str | None = None, *, required: bool = False) -> str:
-    val = os.environ.get(key, default)
+    val = (os.environ.get(key, default) or "").strip()     # 값 끝의 공백·CR(윈도에서 고친 .env)은 값이 아님
     if required and not val:
         raise RuntimeError(f"환경변수 {key} 가 필요합니다.")
-    return val or ""
+    return val
 
 
 def weather_channel(*, required: bool = True) -> str:
@@ -25,7 +25,7 @@ def weather_channel(*, required: bool = True) -> str:
     # shortcut: 옛 이름 호환, 서버·Mac .env 를 모두 SLACK_WEATHER_CHANNEL 로 바꾸면 지움
     if not os.environ.get("SLACK_WEATHER_CHANNEL"):
         for old in ("SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID"):
-            if value := os.environ.get(old):
+            if value := _env(old):
                 logging.getLogger(__name__).warning("%s 는 SLACK_WEATHER_CHANNEL 로 바뀌었습니다 — .env 를 고쳐 주세요", old)
                 return value
     return _env("SLACK_WEATHER_CHANNEL", required=required)

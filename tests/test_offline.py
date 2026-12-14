@@ -1006,6 +1006,8 @@ def test_weather_channel_fallback() -> None:
         assert weather_channel() == "C_OLD"
         os.environ["SLACK_WEATHER_CHANNEL"] = "C_NEW"
         assert weather_channel() == "C_NEW"
+        os.environ["SLACK_WEATHER_CHANNEL"] = "C_NEW \r"                  # 윈도에서 고친 .env — 끝의 공백·CR 은 값이 아님
+        assert weather_channel() == "C_NEW"
         for k in names:
             del os.environ[k]
         assert weather_channel(required=False) == ""

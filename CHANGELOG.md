@@ -26,6 +26,7 @@
 ### 바뀜
 - 게시 채널 키 `SLACK_WEEKLY_CHANNEL` → `SLACK_WEATHER_CHANNEL` — 주간 게시와 매일 특보 게시가 같이 씀(GitHub Actions 도).
   옛 이름(`SLACK_WEEKLY_CHANNEL` · `SLACK_CHANNEL_ID`)만 있으면 경고를 남기고 읽음(서버 `.env` 를 정리하면 지움)
+- `.env` 값 끝의 공백·CR(윈도에서 고친 파일)은 값으로 치지 않음
 
 ### 올릴 때
 1. `.env` — `SLACK_WEEKLY_CHANNEL=` 를 `SLACK_WEATHER_CHANNEL=` 로 바꿈. 매일 특보도 이 채널(주간 게시 채널)에 올라감

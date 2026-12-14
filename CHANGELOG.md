@@ -15,21 +15,26 @@
 - **매일 특보 게시.** 평일 08:00·12:00 에 주간 게시의 꼴로 따로 올림 — 본문 두 문단(지금 걸린 특보 · 조언) 아래
   «지금 기상특보» 문단(육상 특보·예비특보, 해상 풍랑 뺌)과 출처 줄. 종류·수준·시도가 앞서 올린 것과 바뀌었을 때만
   (같은 시도 안의 시군·예비특보 때만 바뀐 것은 올리지 않음), 모두 풀리면 해제 한 줄(한 번). 월요일 08:00 은 주간 게시가
-  실어 기록만 하고, 주말은 쉼. 채널은 `SLACK_WARNING_CHANNEL`(주간 채널과 따로). 마지막으로 올린 종류·수준·시도는
+  실어 기록만 하고, 주말은 쉼. 채널은 주간 게시와 같은 `SLACK_WEATHER_CHANNEL`. 마지막으로 올린 종류·수준·시도는
   `data/cache/warning-daily.json`.
   조언은 기상청 특보 발표기준의 종류 × 수준(주의보 · 경보 · 폭염 중대경보)마다 따로 — 종류마다 걸린 가장 높은 수준의 말을
   높은 수준부터 두 문장까지, 예비특보는 그 종류의 첫 수준 말. 표에 없는 종류·수준이면 빼고 경고 로그
 - 멘션 특보 답이 `열대야` 를 특보 종류로 알아들음(발표기준의 열대야주의보)
 - `bin/stop.sh` 가 등록되지 않은 유닛은 건너뜀 — 새 타이머를 아직 복사하지 않은 서버에서 멈추지 않게
 
+### 바뀜
+- 게시 채널 키 `SLACK_WEEKLY_CHANNEL` → `SLACK_WEATHER_CHANNEL` — 주간 게시와 매일 특보 게시가 같이 씀(GitHub Actions 도).
+  옛 이름(`SLACK_WEEKLY_CHANNEL` · `SLACK_CHANNEL_ID`)만 있으면 경고를 남기고 읽음(서버 `.env` 를 정리하면 지움)
+
 ### 올릴 때
-1. `.env` 에 `SLACK_WARNING_CHANNEL=C…` — 봇이 그 채널에 있어야 함
+1. `.env` — `SLACK_WEEKLY_CHANNEL=` 를 `SLACK_WEATHER_CHANNEL=` 로 바꿈. 매일 특보도 이 채널(주간 게시 채널)에 올라감
 2. 유닛 파일을 다시 복사하고 `systemctl --user daemon-reload` — 순서는 [«코드 갱신»](deploy/DEPLOY.md#코드-갱신)
 3. `./deploy/run-warning.sh --dry-run` 으로 올릴 글을 본 뒤(전송·기록 없음) `systemctl --user enable --now weather-warning.timer`.
    켜지 않으면 돌지 않음. 타이머가 시간대(`Asia/Seoul`)를 적어 systemd 235 이상이 필요함
 
 ### 되돌릴 때
 - `systemctl --user disable --now weather-warning.timer` 먼저 — 옛 버전에는 `src.weekly.daily` 가 없어 타이머가 돌면 실패 알림이 감
+- `.env` 키를 `SLACK_WEEKLY_CHANNEL` 로 되돌림 — 0.8.4 이하는 `SLACK_WEATHER_CHANNEL` 을 읽지 않음
 
 ## 0.8.4 — 2026-12-11 (#17)
 

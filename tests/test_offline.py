@@ -8,7 +8,7 @@ import pathlib
 import tempfile
 
 os.environ.setdefault("SLACK_BOT_TOKEN", "xoxb-test")
-os.environ.setdefault("SLACK_WEEKLY_CHANNEL", "C_TEST")
+os.environ.setdefault("SLACK_WEATHER_CHANNEL", "C_TEST")
 # 디스크 캐시(data/cache)가 실제 실행이 남긴 웨더아이 표를 돌려주지 않게 — 덮어씀(setdefault 아님)
 _DATA_DIR = tempfile.TemporaryDirectory(prefix="weather-bot-test-")
 os.environ["DATA_DIR"] = _DATA_DIR.name
@@ -993,24 +993,28 @@ def test_failure_alert() -> None:
     print("[ok] 실패 알림 — 오류 줄 · 유닛 이름 · 채널 없으면 건너뜀")
 
 
-def test_weekly_channel_fallback() -> None:
-    """주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 만 있는 .env 도 읽음, 새 이름이 우선."""
-    from src.common.config import weekly_channel
+def test_weather_channel_fallback() -> None:
+    """날씨 게시 채널 — 옛 이름(SLACK_WEEKLY_CHANNEL, SLACK_CHANNEL_ID)만 있는 .env 도 읽음, 새 이름이 우선."""
+    from src.common.config import weather_channel
 
-    saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
+    names = ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")
+    saved = {k: os.environ.pop(k, None) for k in names}
     try:
-        os.environ["SLACK_CHANNEL_ID"] = "C_OLD"
-        assert weekly_channel() == "C_OLD"
-        os.environ["SLACK_WEEKLY_CHANNEL"] = "C_NEW"
-        assert weekly_channel() == "C_NEW"
-        del os.environ["SLACK_WEEKLY_CHANNEL"], os.environ["SLACK_CHANNEL_ID"]
-        assert weekly_channel(required=False) == ""
+        os.environ["SLACK_CHANNEL_ID"] = "C_OLDEST"
+        assert weather_channel() == "C_OLDEST"
+        os.environ["SLACK_WEEKLY_CHANNEL"] = "C_OLD"
+        assert weather_channel() == "C_OLD"
+        os.environ["SLACK_WEATHER_CHANNEL"] = "C_NEW"
+        assert weather_channel() == "C_NEW"
+        for k in names:
+            del os.environ[k]
+        assert weather_channel(required=False) == ""
     finally:
         for k, v in saved.items():
             os.environ.pop(k, None)
             if v is not None:
                 os.environ[k] = v
-    print("[ok] 주간 게시 채널 — 옛 이름 SLACK_CHANNEL_ID 도 읽음")
+    print("[ok] 날씨 게시 채널 — 옛 이름 SLACK_WEEKLY_CHANNEL · SLACK_CHANNEL_ID 도 읽음, 새 이름이 우선")
 
 
 def test_mention_startup_retry() -> None:
@@ -3280,7 +3284,8 @@ def test_warning_daily() -> None:
     def run(*args: str, now: dt.datetime = thu) -> int:
         return daily.main(list(args), now=now)
 
-    orig = (daily.setup, daily.send, warning.fetch, os.environ.pop("SLACK_WARNING_CHANNEL", None))
+    orig = (daily.setup, daily.send, warning.fetch)
+    saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
     daily.setup, daily.send, warning.fetch = (lambda name: None), record, fake_fetch
     try:
         with fresh_data_dir() as data:
@@ -3299,7 +3304,7 @@ def test_warning_daily() -> None:
             assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
             assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
 
-            os.environ["SLACK_WARNING_CHANNEL"] = "C_WARN"
+            os.environ["SLACK_WEATHER_CHANNEL"] = "C_WARN"
             assert run() == 0 and [c for c, _ in sent] == ["C_WARN"], sent
             text = sent[0][1]
             assert "*강풍*" in text and "풍랑" not in text and "\n\n_특보 · 기상청 기상특보 발효현황 (" in text, text
@@ -3327,10 +3332,11 @@ def test_warning_daily() -> None:
             daily.send = record
             assert run(now=mon.replace(hour=12)) == 0 and len(sent) == 5   # 기록하지 않았으니 다음 회차에 올림
     finally:
-        daily.setup, daily.send, warning.fetch = orig[:3]
-        os.environ.pop("SLACK_WARNING_CHANNEL", None)
-        if orig[3] is not None:
-            os.environ["SLACK_WARNING_CHANNEL"] = orig[3]
+        daily.setup, daily.send, warning.fetch = orig
+        for k, v in saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
     print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
           " 월요일 아침은 기록만, 채널 없음·수집 실패·전송 실패는 실패(전송 실패는 다음에 다시)")
 
@@ -3624,7 +3630,7 @@ if __name__ == "__main__":
     test_writer_backend()
     test_mention_delivery()
     test_failure_alert()
-    test_weekly_channel_fallback()
+    test_weather_channel_fallback()
     test_mention_startup_retry()
     test_chart_download()
     test_footer_and_region_variation()

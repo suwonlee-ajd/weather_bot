@@ -1,7 +1,7 @@
 """매일 특보 게시 — 평일 08:00·12:00, 육상 특보의 종류·수준·시도가 앞서 올린 것과 다를 때만.
 글은 weekly/warning_text — 주간 게시의 꼴(본문 두 문단 → «지금 기상특보» 문단 → 출처 줄).
 
-    python -m src.weekly.daily              # 바뀌었으면 SLACK_WARNING_CHANNEL 에 게시
+    python -m src.weekly.daily              # 바뀌었으면 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
     python -m src.weekly.daily --dry-run    # 게시·기록 없이 올릴 글만 출력
 
 월요일 아침(12시 전)은 주간 게시가 같은 문단을 실어 올리지 않고 기록만 함 — 12시에는 그 뒤 바뀐 것만 올라감.
@@ -18,7 +18,7 @@ from slack_sdk.errors import SlackApiError
 
 from src.common import store
 from src.common.alert import send
-from src.common.config import KST
+from src.common.config import KST, weather_channel
 from src.common.logsetup import setup
 from src.kma import warning
 from src.weekly.warning_text import daily_message
@@ -46,9 +46,9 @@ def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="슬랙에 보내지 않고 기록도 남기지 않음")
     args = parser.parse_args(argv)
     setup("warning-daily")
-    channel = os.environ.get("SLACK_WARNING_CHANNEL", "").strip()
+    channel = weather_channel(required=False)
     if not channel and not args.dry_run:
-        log.error("SLACK_WARNING_CHANNEL 이 비어 있어 게시하지 않습니다 — .env 에 특보 채널 ID(C…)를 적으세요")
+        log.error("SLACK_WEATHER_CHANNEL 이 비어 있어 게시하지 않습니다 — .env 에 날씨 게시 채널 ID(C…)를 적으세요")
         return 1
     now = now or dt.datetime.now(tz=KST)
     try:

@@ -13,6 +13,7 @@ import re
 import sys
 import time
 
+from src.common import store
 from src.common.config import KST, Config
 from src.common.logsetup import setup
 from src.common.retention import IMG_DIR, sweep
@@ -134,6 +135,8 @@ def _send(post: Post, cfg: Config) -> int:
             log.error("슬랙 전송 실패: %s", exc.response.data)
         return 1
     log.info("게시 완료: %s", (result.get("files") or [{}])[0].get("permalink", "") or result.get("ts", ""))
+    for name, data in post.records:     # 못 남기면 로그만 — 게시는 나갔고, 매일 특보가 한 번 더 올리는 정도
+        store.save(name, data)
     return 0
 
 

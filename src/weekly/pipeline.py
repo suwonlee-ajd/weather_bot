@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, wait
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from src.common.config import Config
 from src.weekly import sections, themes
@@ -47,6 +47,7 @@ class Post:
     week: WeekForecast
     text: str
     attachments: list[Attachment]
+    records: list[tuple[str, dict]] = field(default_factory=list)   # 보낸 뒤 남길 기록(영역의 Block.record)
 
 
 def compose(cfg: Config, now: dt.datetime, week_offset: int = 0, *, can_render: bool = True) -> Post | None:
@@ -130,4 +131,4 @@ def merge(weather: Weather, blocks: list[Block]) -> Post:
     message = Message(weather.body)
     for block in blocks:
         message.add(block)
-    return Post(weather.week, message.to_slack(), message.attachments)
+    return Post(weather.week, message.to_slack(), message.attachments, [b.record for b in message.blocks if b.record])

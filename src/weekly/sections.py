@@ -20,7 +20,7 @@ from src.season.weeks import week_end_of, week_start_of
 from src.weekly.card import render_png
 from src.weekly.forecast import WeekForecast, build_week
 from src.weekly.paragraph import Attachment, Block
-from src.weekly.warning_text import warning_paragraph
+from src.weekly.warning_text import STATE, posted_key, warning_paragraph
 from src.weekly.writer import write
 
 log = logging.getLogger(__name__)
@@ -146,10 +146,12 @@ def warning_block(ctx: Context) -> Block | None:
 
     대설만이 아니라 모든 종류(사용자 결정). 종류마다 머리줄 → 수준별 지역 — 순서는 기상청 표 그대로(종류 → 경보 →
     주의보 → 예비). 발표기준 원문은 싣지 않음(사용자 결정). 그래도 기준은 매번 받아 캐시와 견줌 — 주간 게시가 기준
-    갱신 확인을 겸함(사용자 요청).
+    갱신 확인을 겸함(사용자 요청). 실은 특보는 게시가 나간 뒤 매일 특보 게시의 기록에 남겨 08:00 에 되풀이하지 않게 함.
     """
     warning.criteria()
-    paragraph = warning_paragraph(warning.fetch())
+    alerts = warning.fetch()
+    paragraph = warning_paragraph(alerts)
     if paragraph is None:
         return None
-    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
+    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)",
+                 record=(STATE, {"key": posted_key(alerts)}))

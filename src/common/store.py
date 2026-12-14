@@ -76,12 +76,12 @@ def load(name: str) -> object:
         return None
 
 
-def save(name: str, data: dict) -> None:
-    """cache/{name}.json 에 남김. 못 남기면 로그만."""
-    _write(cache_dir() / f"{name}.json", data)
+def save(name: str, data: dict) -> bool:
+    """cache/{name}.json 에 남김. 못 남기면 로그를 남기고 False — 기록이 곧 동작인 쪽(매일 특보 게시)은 실패로 다룸."""
+    return _write(cache_dir() / f"{name}.json", data)
 
 
-def _write(path: Path, data: dict) -> None:
+def _write(path: Path, data: dict) -> bool:
     # 임시 파일에 쓰고 바꿔치기 — 멘션 봇과 주간 게시가 함께 돌아도 반쯤 쓴 파일을 읽지 않게
     tmp = path.with_name(f".{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
     try:
@@ -90,5 +90,6 @@ def _write(path: Path, data: dict) -> None:
         tmp.replace(path)
     except OSError as exc:
         log.warning("디스크 캐시를 남기지 못했습니다 — %s: %s", path, exc)
-        return
+        return False
     log.info("디스크 캐시 저장 — %s", path)
+    return True

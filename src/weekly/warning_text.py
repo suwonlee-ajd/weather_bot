@@ -1,5 +1,5 @@
-"""특보 글 — 주간 게시의 «지금 기상특보» 문단, 매일 특보 게시의 본문(지금 특보 · 권하는 말)과 해제 한 줄.
-언제 올릴지(앞서 올린 것과 견주기)는 weekly/daily."""
+"""특보 글 — 주간 게시의 «지금 기상특보» 문단, 매일 특보 게시의 본문(지금 특보 · 권하는 말)과 해제 한 줄,
+둘이 같이 쓰는 게시 기록(무엇을 올렸나). 언제 올릴지(앞서 올린 것과 견주기)는 weekly/daily."""
 from __future__ import annotations
 
 import datetime as dt
@@ -17,6 +17,13 @@ log = logging.getLogger(__name__)
 LIFTED = ":white_check_mark: *기상특보 해제* — 앞서 알린 육상 특보가 지금은 모두 풀렸습니다"
 CLOSING = "출퇴근길 안전에 유의하시기 바랍니다."
 RANK = {level: i for i, level in enumerate(("예비", "주의보", "경보", "중대경보"))}
+STATE = "warning-daily"        # data/cache/warning-daily.json — 마지막으로 올린 특보의 종류·수준·시도(주간·매일 게시가 남김)
+
+
+def posted_key(alerts: Iterable[warning.Alert]) -> list[str]:
+    """게시 기록의 열쇠 — 육상 특보의 «종류 수준 시도». 같은 시도 안의 시군·예비특보 때는 넣지 않음(사용자 결정)."""
+    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
+    return sorted({f"{a.kind} {a.level} {p}" for a in land for p in warning.provinces([a])})
 
 
 def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:

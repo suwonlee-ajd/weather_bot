@@ -75,6 +75,7 @@ class Block:
     paragraph: Paragraph | None
     credit: str = ""
     attachment: Attachment | None = None
+    record: tuple[str, dict] | None = None    # 게시가 나간 뒤에만 store 에 남길 (이름, 내용)
 
     @property
     def text(self) -> str:

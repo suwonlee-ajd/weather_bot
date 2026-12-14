@@ -2316,6 +2316,7 @@ def test_weekly_health() -> None:
     assert health.check_slack("xoxb-1", "")[0] is False
 
     # 그림이 하나도 없으면(Chromium 실패 + 일기도 실패) 글만 — files_upload_v2 는 빈 첨부를 받지 않음
+    import json
     from types import SimpleNamespace
 
     import slack_sdk
@@ -2339,9 +2340,13 @@ def test_weekly_health() -> None:
         cfg = SimpleNamespace(slack_bot_token="xoxb-1", slack_channel_id="C1")
         assert post._send(pipeline.Post(fake_week(), "본문", []), cfg) == 0
         assert post._send(pipeline.Post(fake_week(), "본문", [fake_attachment("surf")]), cfg) == 0
+        with fresh_data_dir() as data:                        # 보낸 뒤 영역의 기록을 남김(특보 → 매일 특보)
+            rec = ("warning-daily", {"key": ["대설 경보 강원도"]})
+            assert post._send(pipeline.Post(fake_week(), "본문", [], [rec]), cfg) == 0
+            assert json.loads((data / "cache" / "warning-daily.json").read_text(encoding="utf-8")) == rec[1]
     finally:
         slack_sdk.WebClient = orig_web
-    assert sent == [("text", "본문"), ("files", 1)], sent
+    assert sent == [("text", "본문"), ("files", 1), ("text", "본문")], sent
     print("[ok] 헬스체크 — 슬랙 실패면 멈춤(dry-run 은 계속), Chromium 결과를 영역에 넘김, 그림 없으면 글만")
 
 
@@ -3221,10 +3226,12 @@ def test_warning() -> None:
 
 def test_warning_weekly() -> None:
     """주간 «지금 기상특보» — 종류별 머리줄 + 수준별 지역(기준 원문은 싣지 않음), 해상 풍랑 뺌, 기준 확인은 늘."""
+    from types import SimpleNamespace
+
     from bs4 import BeautifulSoup
 
     from src.kma import warning
-    from src.weekly import sections
+    from src.weekly import pipeline, sections
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     ctx = weekly_ctx(dt.date(2026, 12, 7), dt.date(2026, 12, 8))
@@ -3243,15 +3250,19 @@ def test_warning_weekly() -> None:
             "• 주의보 — 서해5도(백령도.대청도)",
         ], block.text
         assert block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)" and block.attachment is None
+        # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
+        assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
+        assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
         warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
         assert sections.warning_block(ctx) is None and checked == [1, 1]
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함)")
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함),"
+          " 실은 특보는 보낸 뒤 매일 특보의 기록에")
 
 
 def test_warning_daily() -> None:
-    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 종류·수준·시도가 바뀔 때만, 해제 한 줄 한 번, 월요일 아침은 기록만."""
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 종류·수준·시도가 바뀔 때만, 해제 한 줄 한 번, 월요일은 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
     import dataclasses
     import io
     from types import SimpleNamespace
@@ -3261,12 +3272,13 @@ def test_warning_daily() -> None:
     from slack_sdk.errors import SlackApiError
 
     from src.advice.phrases import WARNING_TIPS
+    from src.common import store
     from src.kma import warning
     from src.weekly import daily, warning_text
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
-    mon = dt.datetime(2026, 12, 14, 8, 0, tzinfo=KST)
+    mon = dt.datetime(2026, 12, 14, 12, 0, tzinfo=KST)     # 월요일 아침은 타이머가 돌리지 않음
     sent: list = []
     current: list = [alerts]
 
@@ -3323,14 +3335,23 @@ def test_warning_daily() -> None:
             current[0] = None
             assert run() == 1 and len(sent) == 4                      # 못 받으면 실패
 
-            current[0] = alerts                                       # 월요일 아침 — 주간 게시가 실어 기록만
+            # 월요일 — 주간 게시가 보낸 뒤 실은 특보를 같은 기록에 남김(test_warning_weekly) → 12시엔 그 뒤 바뀐 것만
+            current[0] = alerts
+            store.save(warning_text.STATE, {"key": warning_text.posted_key(alerts)})
             assert run(now=mon) == 0 and len(sent) == 4
-            assert run(now=mon.replace(hour=12)) == 0 and len(sent) == 4    # 12시 — 아침 뒤 바뀐 것 없음
             current[0] = alerts[:1]
             daily.send = refuse
-            assert run(now=mon.replace(hour=12)) == 1                 # 전송 실패
+            assert run(now=mon) == 1                                  # 전송 실패
             daily.send = record
-            assert run(now=mon.replace(hour=12)) == 0 and len(sent) == 5   # 기록하지 않았으니 다음 회차에 올림
+            assert run(now=mon) == 0 and len(sent) == 5               # 기록하지 않았으니 다음 회차에 올림
+            current[0] = alerts                                       # 기록을 못 남기면 실패 — 알림 없이 회차마다 되풀이하지 않게
+            orig_save, store.save = store.save, (lambda name, data: False)
+            try:
+                assert run(now=mon) == 1 and len(sent) == 6
+            finally:
+                store.save = orig_save
+            current[0] = []                       # 주말에 모두 풀림 — 주간 게시엔 특보가 없어 기록도 없음, 12시에 해제
+            assert run(now=mon) == 0 and len(sent) == 7 and sent[6][1].startswith(warning_text.LIFTED), sent[6]
     finally:
         daily.setup, daily.send, warning.fetch = orig
         for k, v in saved.items():
@@ -3338,7 +3359,7 @@ def test_warning_daily() -> None:
             if v is not None:
                 os.environ[k] = v
     print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
-          " 월요일 아침은 기록만, 채널 없음·수집 실패·전송 실패는 실패(전송 실패는 다음에 다시)")
+          " 월요일은 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
 
 
 def test_warning_tips() -> None:

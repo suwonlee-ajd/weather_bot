@@ -4,7 +4,8 @@
     python -m src.weekly.daily              # 바뀌었으면 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
     python -m src.weekly.daily --dry-run    # 게시·기록 없이 올릴 글만 출력
 
-월요일 아침(12시 전)은 주간 게시가 같은 문단을 실어 올리지 않고 기록만 함 — 12시에는 그 뒤 바뀐 것만 올라감.
+월요일 아침은 돌지 않음(타이머) — 주간 게시(08:00)가 보낸 뒤 실은 특보를 같은 기록에 남겨 두어, 12:00 에는 그 뒤 바뀐
+것만 올라감. 주간 게시가 특보를 싣지 못했거나(수집·전송 실패, 타이머 꺼짐) 주말에 모두 풀렸으면 12:00 에 평소처럼 올림.
 """
 from __future__ import annotations
 
@@ -21,11 +22,9 @@ from src.common.alert import send
 from src.common.config import KST, weather_channel
 from src.common.logsetup import setup
 from src.kma import warning
-from src.weekly.warning_text import daily_message
+from src.weekly.warning_text import STATE, daily_message, posted_key
 
 log = logging.getLogger("warning-daily")
-
-STATE = "warning-daily"        # data/cache/warning-daily.json — 마지막으로 올린 특보의 종류·수준·시도
 
 
 def compose(alerts: Iterable[warning.Alert], last: list[str], now: dt.datetime) -> tuple[str, list[str]] | None:
@@ -35,7 +34,7 @@ def compose(alerts: Iterable[warning.Alert], last: list[str], now: dt.datetime) 
     모두 풀렸으면 해제 한 줄 — 앞서 올린 특보가 있을 때만.
     """
     land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
-    key = sorted({f"{a.kind} {a.level} {p}" for a in land for p in warning.provinces([a])})
+    key = posted_key(land)
     if key == last:
         return None
     return daily_message(land, now), key
@@ -65,16 +64,14 @@ def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
     if args.dry_run:
         print(message)
         return 0
-    if now.weekday() == 0 and now.hour < 12:
-        store.save(STATE, {"key": key})
-        log.info("월요일 아침은 주간 게시가 특보를 실어 기록만 합니다")
-        return 0
     try:
         send(channel, message, os.environ.get("SLACK_BOT_TOKEN", ""))
     except SlackApiError as exc:
         log.error("슬랙 전송 실패 — 채널 %s: %s", channel, exc.response.data)
         return 1
-    store.save(STATE, {"key": key})
+    if not store.save(STATE, {"key": key}):
+        log.error("게시했지만 기록을 남기지 못했습니다 — 고치기 전까지 회차마다 같은 글이 다시 올라감: %s", store.cache_dir())
+        return 1
     log.info("특보 게시 — %s", ", ".join(key) or "해제")
     return 0
 

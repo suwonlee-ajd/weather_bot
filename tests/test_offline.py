@@ -3256,8 +3256,9 @@ def test_warning_daily() -> None:
     from bs4 import BeautifulSoup
     from slack_sdk.errors import SlackApiError
 
+    from src.advice.phrases import WARNING_TIPS
     from src.kma import warning
-    from src.weekly import daily, sections
+    from src.weekly import daily, warning_text
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
     thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
@@ -3290,9 +3291,8 @@ def test_warning_daily() -> None:
             # 주간 게시의 꼴 — 본문 두 문단(지금 특보 · 조언) → 특보 문단 → 출처 줄
             assert out.getvalue().split("\n\n") == [
                 "지금 *강원도에* 대설경보, *서해5도에* 강풍주의보가 내려져 있습니다. 대설 예비특보도 나와 있습니다.",
-                ":snowman: 눈길·빙판길 운전은 피하시고 되도록 대중교통을 이용하세요. "
-                ":dash: 간판·공사장 근처를 지날 때 조심하시고 해안가는 피해 주세요.",
-                sections.warning_paragraph(alerts).to_slack(),
+                f":snowman: {WARNING_TIPS['대설'][1]['경보']} :dash: {WARNING_TIPS['강풍'][1]['주의보']}",
+                warning_text.warning_paragraph(alerts).to_slack(),
                 "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
             ], out.getvalue()
             ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
@@ -3313,7 +3313,7 @@ def test_warning_daily() -> None:
             current[0] = [dataclasses.replace(alerts[0], level="주의보")]    # 수준이 바뀜
             assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원도" in sent[2][1], sent[2]
             current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림
-            assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(daily.LIFTED), sent[3]
+            assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(warning_text.LIFTED), sent[3]
             assert run() == 0 and len(sent) == 4                      # 해제는 한 번만
             current[0] = None
             assert run() == 1 and len(sent) == 4                      # 못 받으면 실패
@@ -3333,6 +3333,35 @@ def test_warning_daily() -> None:
             os.environ["SLACK_WARNING_CHANNEL"] = orig[3]
     print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
           " 월요일 아침은 기록만, 채널 없음·수집 실패·전송 실패는 실패(전송 실패는 다음에 다시)")
+
+
+def test_warning_tips() -> None:
+    """매일 특보 2문단 — 발표기준의 종류×수준마다 권하는 말, 종류마다 가장 높은 수준, 높은 수준부터 두 문장, 없으면 맺음말."""
+    from src.advice.phrases import WARNING_TIPS
+    from src.kma.warning import Alert
+    from src.weekly.warning_text import CLOSING, _tips
+
+    # 2026-12 기상청 특보 발표기준(해상 풍랑 뺌) — 기준이 바뀌면 주간 게시가 로그로 알림, 그때 표와 함께 고칠 것
+    assert {kind: tuple(says) for kind, (_, says) in WARNING_TIPS.items()} == {
+        "강풍": ("주의보", "경보"), "호우": ("주의보", "경보"), "대설": ("주의보", "경보"), "건조": ("주의보", "경보"),
+        "폭풍해일": ("주의보", "경보"), "한파": ("주의보", "경보"), "태풍": ("주의보", "경보"), "황사": ("경보",),
+        "폭염": ("주의보", "경보", "중대경보"), "열대야": ("주의보",)}
+
+    def tips(*pairs):
+        return _tips([Alert(kind, level, "강원도", "") for kind, level in pairs])
+
+    def tip(kind, level):
+        return f"{WARNING_TIPS[kind][0]} {WARNING_TIPS[kind][1][level]}"
+
+    # 같은 종류는 가장 높은 수준만, 높은 수준이 앞, 두 문장까지
+    assert tips(("강풍", "주의보"), ("대설", "주의보"), ("대설", "경보")) == f"{tip('대설', '경보')} {tip('강풍', '주의보')}"
+    assert tips(("건조", "주의보"), ("강풍", "주의보"), ("한파", "경보")) == f"{tip('한파', '경보')} {tip('건조', '주의보')}"
+    # 예비특보는 그 종류의 첫 수준 말(황사는 경보뿐)
+    assert tips(("대설", "예비")) == tip("대설", "주의보") and tips(("황사", "예비")) == tip("황사", "경보")
+    # 표에 없는 종류·수준은 빼고(경고 로그), 남는 게 없으면 맺음말
+    assert tips(("지진해일", "경보"), ("열대야", "경보")) == CLOSING
+    assert tips(("지진해일", "경보"), ("폭염", "중대경보")) == tip("폭염", "중대경보")
+    print("[ok] 매일 특보 조언 — 발표기준 종류×수준, 종류마다 가장 높은 수준, 높은 수준부터 두 문장, 표에 없으면 맺음말")
 
 
 def test_warning_mention() -> None:
@@ -3640,6 +3669,7 @@ if __name__ == "__main__":
     test_warning()
     test_warning_weekly()
     test_warning_daily()
+    test_warning_tips()
     test_warning_mention()
     test_warning_note()
     test_admin_merge()

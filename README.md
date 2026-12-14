@@ -160,7 +160,7 @@ systemd timer (월 07:50 KST 기동) — 또는 크론을 넣은 GitHub Actions 
   ├─ 종합 ─────────────── 본문 → 철 소식·태풍 문단 → 출처 줄, 첨부는 영역 순서
   └─ POST_AT 까지 대기 → files.uploadV2 (본문 + 이미지를 한 메시지로, 이미지가 없으면 chat.postMessage)
 systemd timer (평일 08:00·12:00 KST) ── 매일 특보 (daily) ─ 발효현황 → 종류·수준·시도가 data/cache 의 지난 것과 다를 때만
-                                       위 특보 문단을 chat.postMessage (SLACK_WARNING_CHANNEL, 모두 풀리면 해제 한 줄, 월 08:00 은 기록만)
+                                       주간 꼴의 글(warning_text)을 chat.postMessage (SLACK_WARNING_CHANNEL, 모두 풀리면 해제 한 줄, 월 08:00 은 기록만)
 실패하면(종료 코드 ≠ 0 · 시간 초과) ── systemd OnFailure= → weather-alert@ → SLACK_ALERT_CHANNEL
 ```
 
@@ -230,6 +230,7 @@ src/advice/     수치에서 생활 조언 — 규칙(rules) · 문구 표(phras
 src/weekly/     주간 게시 — 진입점(post) · 헬스체크(health) · 영역 동시 실행·종합(pipeline)
                 · 날씨·카드·일기도 영역(sections) · 철 소식·태풍 영역(themes) · 7일 조립(forecast)
                 · 본문(body · writer) · 카드(card) · 문단(paragraph) · 매일 특보 게시(daily — 평일 08:00·12:00, 바뀐 때만)
+                · 특보 글(warning_text — 주간 특보 문단 · 매일 특보 본문)
 src/mention/    멘션 봇 — 슬랙 연결(bot) · 답 고르기(answer) · 질문 해석(parse) · 문구(texts)
                 · 답의 꼴(reply) · 광역 예보 캐시(forecast)
                 · 날씨 답(weather/ 광역 region · 동네 dong) · 단풍 답(foliage/ reply · note)

@@ -7,19 +7,20 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
 
 from src.common.config import Config
 from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
-from src.common.text import bold, short_date
+from src.common.text import short_date
 from src.kma import warning
 from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
 from src.weekly.card import render_png
 from src.weekly.forecast import WeekForecast, build_week
-from src.weekly.paragraph import Attachment, Block, Paragraph
+from src.weekly.paragraph import Attachment, Block
+from src.weekly.warning_text import warning_paragraph
 from src.weekly.writer import write
 
 log = logging.getLogger(__name__)
@@ -152,16 +153,3 @@ def warning_block(ctx: Context) -> Block | None:
     if paragraph is None:
         return None
     return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)")
-
-
-def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
-    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 없으면 None. 매일 특보 게시(weekly/daily)도 씀."""
-    kinds = warning.grouped(a for a in alerts if a.kind not in warning.SEA_WARNINGS)
-    if not kinds:
-        return None
-    paragraph = Paragraph("지금 기상특보", emoji=":warning:")
-    for kind, levels in kinds.items():
-        paragraph.line(bold(kind))
-        for level, regions in levels.items():
-            paragraph.add(level, " · ".join(regions))
-    return paragraph

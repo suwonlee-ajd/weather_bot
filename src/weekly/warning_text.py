@@ -57,8 +57,12 @@ def _lead(land: list[warning.Alert]) -> str:
     ahead = "·".join(dict.fromkeys(a.kind for a in land if a.level == "예비"))
     if not issued:
         return f"지금 {ahead} 예비특보가 나와 있습니다."
+    # 시도가 같은 특보는 한 번에 — «강원도에 대설경보, 강원도에 대설주의보» 처럼 되풀이하지 않게
+    grouped: dict[tuple[str, ...], list[str]] = {}
+    for name, where in issued.items():
+        grouped.setdefault(tuple(dict.fromkeys(where)), []).append(name)
     # 굵게는 조사까지 — 닫는 별표 바로 뒤에 글자가 붙으면 슬랙이 굵게로 읽지 않음
-    named = ", ".join(f"*{'·'.join(dict.fromkeys(where))}에* {name}" for name, where in issued.items())
+    named = ", ".join(f"*{'·'.join(where)}에* {'·'.join(names)}" for where, names in grouped.items())
     return f"지금 {named}가 내려져 있습니다." + (f" {ahead} 예비특보도 나와 있습니다." if ahead else "")
 
 

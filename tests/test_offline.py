@@ -3314,6 +3314,11 @@ def test_warning_daily() -> None:
                 warning_text.warning_paragraph(alerts).to_slack(),
                 "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
             ], out.getvalue()
+            # 시도가 같은 특보는 한 번에 — 시도가 다르면 따로
+            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4],
+                    dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]
+            assert warning_text._lead(both) == "지금 *강원도에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
+                warning_text._lead(both)
             ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
             assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
             assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음

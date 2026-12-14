@@ -3245,13 +3245,27 @@ def test_warning_weekly() -> None:
         assert block.text.split("\n") == [
             ":warning: *지금 기상특보*",
             "*대설*",
-            "• 경보 — 강원도(고성군산지,인제군산지)",
-            "• 예비특보 — *12/9(수) 오전(06~12시)* 강원도(인제군평지),경상북도(봉화군산지)"
-            " · *12/8(화) 밤(18~24시)* 강원도(평창군산지,강릉시산지)",
+            "• 경보 — 강원(고성군산지,인제군산지)",
+            "• 예비특보 — *12/9(수) 오전(06~12시)* 강원(인제군평지) · 경북(봉화군산지)"
+            " · *12/8(화) 밤(18~24시)* 강원(평창군산지,강릉시산지)",
             "*강풍*",
             "• 주의보 — 서해5도(백령도.대청도)",
         ], block.text
         assert block.credit == "특보 · 기상청 기상특보 발효현황 (12/8 07:50 기준)" and block.attachment is None
+        # 시도마다 한 항목 — 여러 줄에 나뉜 같은 시도는 합치고(시군 겹침 없이), 한 줄의 시도 여럿은 나눔, 시도 전체면 머리만.
+        # 시도 이름은 줄이고(섬 구역은 그대로), 시군은 3곳까지 — 넘으면 «외 N곳», 섬도 같음
+        rows = ["전남광주통합시(거문도.초도,완도군여서도)", "경상남도(거제시),부산광역시(부산동부,부산서부)", "울릉도.독도",
+                "전남광주통합시(흑산도.홍도,거문도.초도,가거도)", "울릉도.독도", "서해5도(백령도.대청도)",
+                "경상북도(영덕군,포항시,울진군평지,경주시동부,경주시남부)", "강원특별자치도(태백시)", "강원도(정선군산지)"]
+        wind = warning.grouped(warning.Alert("강풍", "주의보", region, "") for region in rows)
+        assert wind == {"강풍": {"주의보": ["전남광주(거문도.초도,완도군여서도,흑산도.홍도 외 1곳)", "경남(거제시)",
+                                           "부산(부산동부,부산서부)", "울릉도.독도", "서해5도(백령도.대청도)",
+                                           "경북(영덕군,포항시,울진군평지 외 2곳)", "강원(태백시,정선군산지)"]}}, wind
+        whole = warning.grouped([warning.Alert("한파", "주의보", "경기도(파주시)", ""), warning.Alert("한파", "주의보", "경기도", "")])
+        assert whole == {"한파": {"주의보": ["경기"]}}, whole
+        assert [warning.short_province(n) for n in ("충청북도", "전라남도", "전북특별자치도", "서울특별시", "세종특별자치시",
+                                                    "추자도", "흑산도.홍도", "제주도먼바다")] == [
+            "충북", "전남", "전북", "서울", "세종", "추자도", "흑산도.홍도", "제주도먼바다"]
         # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
         assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
         assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
@@ -3309,7 +3323,7 @@ def test_warning_daily() -> None:
                 assert run("--dry-run") == 0                         # dry-run 은 채널 없이도 글만
             # 주간 게시의 꼴 — 본문 두 문단(지금 특보 · 조언) → 특보 문단 → 출처 줄
             assert out.getvalue().split("\n\n") == [
-                "지금 *강원도에* 대설경보, *서해5도에* 강풍주의보가 내려져 있습니다. 대설 예비특보도 나와 있습니다.",
+                "지금 *강원에* 대설경보, *서해5도에* 강풍주의보가 내려져 있습니다. 대설 예비특보도 나와 있습니다.",
                 f":snowman: {WARNING_TIPS['대설'][1]['경보']} :dash: {WARNING_TIPS['강풍'][1]['주의보']}",
                 warning_text.warning_paragraph(alerts).to_slack(),
                 "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
@@ -3317,7 +3331,7 @@ def test_warning_daily() -> None:
             # 시도가 같은 특보는 한 번에 — 시도가 다르면 따로
             both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4],
                     dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]
-            assert warning_text._lead(both) == "지금 *강원도에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
+            assert warning_text._lead(both) == "지금 *강원에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
                 warning_text._lead(both)
             ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
             assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
@@ -3335,7 +3349,7 @@ def test_warning_daily() -> None:
             current[0] = alerts[:1]                                   # 예비특보·강풍이 풀림
             assert run() == 0 and len(sent) == 2 and "강풍" not in sent[1][1]
             current[0] = [dataclasses.replace(alerts[0], level="주의보")]    # 수준이 바뀜
-            assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원도" in sent[2][1], sent[2]
+            assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원" in sent[2][1], sent[2]
             current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림
             assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(warning_text.LIFTED), sent[3]
             assert run() == 0 and len(sent) == 4                      # 해제는 한 번만
@@ -3425,14 +3439,14 @@ def test_warning_mention() -> None:
         warning._get_soup = fake_soup
         nationwide = ask("특보 있어?").split("\n")
         assert nationwide[:3] == [":warning: *전국 기상특보* (12/8 09:30 기준)", "*대설*",
-                                  "• 경보 — 강원도(고성군산지,인제군산지)"], nationwide
+                                  "• 경보 — 강원(고성군산지,인제군산지)"], nationwide
         assert "*강풍*" in nationwide and "제주도먼바다" not in "\n".join(nationwide)
         assert "해상 풍랑특보는 빼고" in nationwide[-1], nationwide
         # «강원도(인제군평지),경상북도(봉화군산지)» 에서 경북만
         assert ask("경북 특보").split("\n")[1:3] == [
-            "*대설*", "• 예비특보 — *12/9(수) 오전(06~12시)* 경상북도(봉화군산지)"]
+            "*대설*", "• 예비특보 — *12/9(수) 오전(06~12시)* 경북(봉화군산지)"]
         assert "서해5도(백령도.대청도)" in ask("수원 특보")                        # 도시 → 서울·인천·경기
-        assert "경상북도" not in ask("영동 대설경보")                               # 영동은 강원 전체로
+        assert "경북" not in ask("영동 대설경보")                                   # 영동은 강원 전체로
         assert ask("서울 한파특보 있어?").startswith("지금 *서울·인천·경기* 에는 한파특보가 없습니다")
         sea = ask("강원 풍랑특보")
         assert "제주도먼바다(제주도남서쪽안쪽먼바다)" in sea and "지역으로 거르지 않고" in sea
@@ -3509,12 +3523,12 @@ def test_warning_note() -> None:
         assert _warning_note(region_by_key("충북"), now) == []
         # 동네는 그 시도(첫 낱말)만 — 서울 답에 서해5도 강풍을 싣지 않음, 충북 영동군은 강원 영동이 아님
         assert _warning_note("서울특별시 강남구 역삼1동", now) == []
-        assert _warning_note("강원특별자치도 인제군 인제읍", now)[1].startswith(":warning: *지금 강원도 특보* — *대설경보*")
-        assert _warning_note("경상북도 봉화군 춘양면", now)[1] == ":warning: *지금 경상북도 특보* — 대설 예비특보 *12/9(수) 오전(06~12시)*"
+        assert _warning_note("강원특별자치도 인제군 인제읍", now)[1].startswith(":warning: *지금 강원 특보* — *대설경보*")
+        assert _warning_note("경상북도 봉화군 춘양면", now)[1] == ":warning: *지금 경북 특보* — 대설 예비특보 *12/9(수) 오전(06~12시)*"
         # 이름은 특보의 시도 — 광주 답에 «광주광역시 특보» 로 흑산도 특보를 싣지 않음
         islands = [warning.Alert("강풍", "예비", "전남광주통합시(흑산도.홍도)", "2026-12-08 오후(12~18시)")]
         warning.current = lambda now_, **_: (now, islands)
-        assert _warning_note("광주광역시", now)[1].startswith(":warning: *지금 전남광주통합시 특보*")
+        assert _warning_note("광주광역시", now)[1].startswith(":warning: *지금 전남광주 특보*")
         warning.current = lambda now_, **_: (now, alerts)
         assert _warning_note("충청북도 영동군 영동읍", now) == []
         assert ":warning: *지금 강원 특보*" in answer_mod.build_reply("<@U1> 강원 날씨", now)

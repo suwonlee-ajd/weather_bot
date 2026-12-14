@@ -50,6 +50,11 @@ _PROVINCES = {
 }
 # 지역 칸 하나에 시도 여럿 — «강원도(화천군,인제군평지),경상북도(봉화군산지)»
 _PART_RE = re.compile(r"[^,()]+(?:\([^)]*\))?")
+SHOWN_PLACES = 3             # 글에 시도마다 보일 시군 수 — 넘으면 «외 N곳»(사용자 결정, 섬 구역도 같음)
+# 글에 쓸 시도 줄임말 — 이 밖의 머리(울릉도.독도 · 서해5도 · 추자도 같은 섬 구역)는 그대로
+_SHORT = ("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남",
+          "경북", "경남", "제주", "전남광주")
+_SUFFIX_RE = re.compile(r"(통합특별시|특별자치도|특별자치시|특별시|광역시|통합시|도)$")
 
 # 종류 → 수준 → 기준 원문. «대설» → {«주의보»: «24시간 동안 내려 쌓인 눈의 양이 5cm 이상 예상될 때», «경보»: …}
 Criteria = dict[str, dict[str, str]]
@@ -125,12 +130,40 @@ def _within(alerts: Iterable[Alert], words: tuple[str, ...]) -> list[Alert]:
 
 
 def grouped(alerts: Iterable[Alert]) -> dict[str, dict[str, list[str]]]:
-    """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 예비특보 지역 앞에는 예고된 때를 붙임."""
-    kinds: dict[str, dict[str, list[str]]] = {}
+    """종류 → 수준(경보 · 주의보 · 예비특보) → 지역, 받은 순서대로. 지역은 시도마다 한 항목 — 여러 줄에 나뉜 같은 시도의
+    시군은 합치고, 한 줄에 이어진 시도 여럿은 나눔. 예비특보는 예고된 때마다 묶어 그 첫 지역 앞에 때를 붙임."""
+    # 종류 → 수준 → 때(예비특보만) → 시도(줄임말 — «강원도»·«강원특별자치도» 가 한 항목) → 괄호 안(«» 이면 시도 전체)
+    tree: dict[str, dict[str, dict[str, dict[str, list[str]]]]] = {}
     for a in alerts:
-        level, region = ("예비특보", f"{when_label(a.starts)} {a.region}") if a.level == "예비" else (a.level, a.region)
-        kinds.setdefault(a.kind, {}).setdefault(level, []).append(region)
-    return kinds
+        level, when = ("예비특보", when_label(a.starts)) if a.level == "예비" else (a.level, "")
+        places = tree.setdefault(a.kind, {}).setdefault(level, {}).setdefault(when, {})
+        for part in _PART_RE.findall(a.region):
+            head, _, inner = part.strip().partition("(")
+            places.setdefault(short_province(head.strip()), []).append(inner.rstrip(")"))
+    return {kind: {level: [item for when, places in whens.items() for item in _places(when, places)]
+                   for level, whens in levels.items()} for kind, levels in tree.items()}
+
+
+def _places(when: str, places: dict[str, list[str]]) -> list[str]:
+    """시도마다 «강원(고성군산지,홍천군산지)» — 시군은 SHOWN_PLACES 곳까지, 넘으면 «외 N곳». 시도 전체가 걸린 줄이 있으면
+    머리만. 때가 있으면 첫 지역 앞에."""
+    items = []
+    for head, inners in places.items():
+        towns = list(dict.fromkeys(x for i in inners for x in i.split(",")))
+        rest = len(towns) - SHOWN_PLACES
+        inside = ",".join(towns[:SHOWN_PLACES]) + (f" 외 {rest}곳" if rest > 0 else "")
+        items.append(head if "" in inners else f"{head}({inside})")
+    if when:
+        items[0] = f"{when} {items[0]}"
+    return items
+
+
+def short_province(head: str) -> str:
+    """«강원도» → «강원», «경상북도» → «경북», «전남광주통합시» → «전남광주». 줄임말 표에 없으면(섬 구역) 그대로."""
+    name = _SUFFIX_RE.sub("", head)
+    if len(name) == 3 and name[1] in "상라청":      # 경상북 → 경북 · 전라남 → 전남 · 충청북 → 충북
+        name = name[0] + name[2]
+    return name if name in _SHORT else head
 
 
 def when_label(text: str) -> str:

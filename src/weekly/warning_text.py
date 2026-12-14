@@ -53,7 +53,7 @@ def _lead(land: list[warning.Alert]) -> str:
     issued: dict[str, list[str]] = {}
     for a in land:
         if a.level != "예비":
-            issued.setdefault(a.kind + a.level, []).extend(warning.provinces([a]))
+            issued.setdefault(a.kind + a.level, []).extend(map(warning.short_province, warning.provinces([a])))
     ahead = "·".join(dict.fromkeys(a.kind for a in land if a.level == "예비"))
     if not issued:
         return f"지금 {ahead} 예비특보가 나와 있습니다."

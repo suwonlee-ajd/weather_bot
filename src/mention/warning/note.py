@@ -40,7 +40,7 @@ def _note(where: Region | str, now: dt.datetime) -> list[str]:
     else:
         shown = warning.in_province(land, province)
         # 이름은 특보의 시도로 — 광주는 특보에서 «전남광주통합시» 라 «광주광역시 특보» 로 쓰면 흑산도 특보가 광주 것처럼 읽힘
-        label = "·".join(warning.provinces(shown))
+        label = "·".join(map(warning.short_province, warning.provinces(shown)))
     if not shown:
         return []
     return ["", f":warning: *지금 {label} 특보* — {_brief(shown)}",

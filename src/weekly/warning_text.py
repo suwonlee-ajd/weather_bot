@@ -1,5 +1,5 @@
 """특보 글 — 주간 게시의 «지금 기상특보» 문단, 매일 특보 게시의 본문(지금 특보 · 권하는 말),
-둘이 같이 쓰는 게시 기록(무엇을 올렸나). 언제 올릴지(앞서 올린 것과 견주기)는 weekly/daily."""
+둘이 같이 쓰는 게시 기록. 언제 올릴지는 weekly/daily."""
 from __future__ import annotations
 
 import datetime as dt
@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 CLOSING = "출퇴근길 안전에 유의하시기 바랍니다."
 RANK = {level: i for i, level in enumerate(("예비", "주의보", "경보", "중대경보"))}
-STATE = "warning-daily"        # data/cache/warning-daily.json — 마지막으로 올린 특보의 종류·수준·시도(주간·매일 게시가 남김)
+STATE = "warning-daily"        # data/cache/warning-daily.json — 지난 회차의 특보 종류·수준·시도
 
 
 def posted_key(alerts: Iterable[warning.Alert]) -> list[str]:

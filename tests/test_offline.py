@@ -3286,6 +3286,7 @@ def test_warning_daily() -> None:
     import dataclasses
     import io
     from types import SimpleNamespace
+    from unittest import mock
 
     import requests
     from bs4 import BeautifulSoup
@@ -3297,6 +3298,7 @@ def test_warning_daily() -> None:
     from src.weekly import daily, warning_text
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    cold = dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")
     thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
     tue = dt.datetime(2026, 12, 15, 8, 0, tzinfo=KST)      # 월요일은 타이머가 돌리지 않음 — 주간 게시가 실음
     sent: list = []
@@ -3316,6 +3318,9 @@ def test_warning_daily() -> None:
     def run(*args: str, now: dt.datetime = thu) -> int:
         return daily.main(list(args), now=now)
 
+    def record_key() -> list:
+        return store.load(warning_text.STATE)["key"]
+
     orig = (daily.setup, daily.send, warning.fetch)
     saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
     daily.setup, daily.send, warning.fetch = (lambda name: None), record, fake_fetch
@@ -3333,8 +3338,7 @@ def test_warning_daily() -> None:
                 "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
             ], out.getvalue()
             # 시도가 같은 특보는 한 번에 — 시도가 다르면 따로
-            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4],
-                    dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]
+            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4], cold]
             assert warning_text._lead(both) == "지금 *강원에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
                 warning_text._lead(both)
             ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
@@ -3350,15 +3354,18 @@ def test_warning_daily() -> None:
             current[0] = [dataclasses.replace(alerts[0], region="강원도(고성군산지)"),
                           dataclasses.replace(alerts[1], starts="2026-12-09 오후(12~18시)"), *alerts[2:]]
             assert run() == 0 and len(sent) == 1
-            def record_key() -> list:
-                return store.load(warning_text.STATE)["key"]
-
             current[0] = alerts[:1]                                   # 예비특보·강풍이 풀리기만 함 — 올리지 않고 기록만
             assert run() == 0 and len(sent) == 1 and record_key() == warning_text.posted_key(alerts[:1])
             lower = [dataclasses.replace(alerts[0], level="주의보")]
             current[0] = lower                                        # 수준이 바뀜 — 새로 걸린 것
             assert run() == 0 and len(sent) == 2 and "• 주의보 — 강원" in sent[1][1], sent[1]
             current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림, 해제 글 없음
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert run("--dry-run") == 0
+            assert out.getvalue().startswith("새로 걸린 특보 없이 풀리기만 해") and len(sent) == 2 and record_key(), out.getvalue()
+            with mock.patch.object(store, "save", return_value=False):
+                assert run() == 1 and len(sent) == 2                  # 기록 실패 — 알림
             assert run() == 0 and len(sent) == 2 and record_key() == []
             current[0] = lower                                        # 풀렸던 특보가 다시 걸림 — 올림
             assert run() == 0 and len(sent) == 3
@@ -3369,19 +3376,19 @@ def test_warning_daily() -> None:
             current[0] = alerts
             store.save(warning_text.STATE, {"key": warning_text.posted_key(alerts)})
             assert run(now=tue) == 0 and len(sent) == 3
-            current[0] = [*alerts, dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]   # 한파가 새로 걸림
+            current[0] = [*alerts, cold]                              # 한파가 새로 걸림
             daily.send = refuse
             assert run(now=tue) == 1                                  # 전송 실패
             daily.send = record
             assert run(now=tue) == 0 and len(sent) == 4               # 기록하지 않았으니 다음 회차에 올림
             current[0] = lower                                        # 기록을 못 남기면 실패 — 알림 없이 회차마다 되풀이하지 않게
-            orig_save, store.save = store.save, (lambda name, data: False)
-            try:
+            with mock.patch.object(store, "save", return_value=False):
                 assert run(now=tue) == 1 and len(sent) == 5
-            finally:
-                store.save = orig_save
-            current[0] = []                       # 주말에 모두 풀림 — 주간 게시엔 특보가 없어 기록도 없음, 화요일엔 기록만 비움
+            current[0] = []                       # 모두 풀림 — 기록만 비움
             assert run(now=tue) == 0 and len(sent) == 5 and record_key() == []
+            current[0] = alerts
+            store.save(warning_text.STATE, {"key": None})            # 망가진 기록은 없던 것으로
+            assert run(now=tue) == 0 and len(sent) == 6
     finally:
         daily.setup, daily.send, warning.fetch = orig
         for k, v in saved.items():

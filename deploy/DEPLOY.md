@@ -174,7 +174,7 @@ loguru 의 회전(gz 압축 + 90일 폐기)은 자정을 넘겨 도는 멘션 �
 ```bash
 sudo systemctl start weather-weekly.service
 sudo systemctl start weather-cleanup.service   # 정리도 같은 방식
-sudo systemctl start weather-warning.service   # 매일 특보 — 앞서 올린 것과 바뀌었으면 실제로 올라감
+sudo systemctl start weather-warning.service   # 매일 특보 — 새로 걸린 것이 있으면 실제로 올라감
 ```
 
 ## 4. 주간 게시는 한 곳에서만
@@ -268,13 +268,14 @@ git pull
 uv sync --frozen                              # uv.lock 이 바뀌었을 때만 실제로 설치함. 모델 extra 를 쓰면 --extra 도 매번 (§2)
 # deploy/*.service · *.timer 가 바뀌었을 때만 — 복사본을 systemd 가 읽음. 재가동보다 먼저
 cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
+systemctl --user restart weather-warning.timer  # *.timer 가 바뀌었을 때만 — 다음 시각을 새로 잡음
 bin/start.sh -r mention                       # 멘션 봇은 상시라 다시 띄워야 반영됨
 ```
 
 > root 가 있는 서버라면 git 은 `sudo -u weather git …`, systemctl 은 `sudo systemctl …` 로 읽음.
 > 유닛 파일은 §3 처럼 `sed` 까지 해서 복사함.
 
-주간 게시·매일 특보·정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사만).
+주간 게시·매일 특보·정리는 타이머가 매번 새로 실행하므로 재시작할 것이 없음(유닛 파일이 바뀌었으면 위 복사·restart 만).
 
 ### 되돌리기
 
@@ -288,6 +289,7 @@ git checkout <vX.Y.Z 또는 커밋>
 uv sync --frozen                                 # 모델 extra 를 쓰면 --extra 도 함께 (§2)
 # «되돌릴 때» 의 .env 일은 여기서. 유닛은 되돌린 버전 것을 복사하고 reload
 cp deploy/weather-*.service deploy/weather-*.timer ~/.config/systemd/user/ && systemctl --user daemon-reload
+systemctl --user restart weather-warning.timer     # *.timer 가 바뀌었을 때만
 bin/start.sh -r mention                          # 재시작 한도(10분에 5번)에 걸려 있어도 다시 띄움
 ```
 
@@ -302,7 +304,7 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 # 주 중간에 «다음 주» 결과만 미리 보기 (슬랙 전송 없음)
 ./deploy/run-weekly.sh --dry-run --week-offset 1 --no-wait
-# 매일 특보 — 지금 올릴 글만 (전송·기록 없음, 종류·수준·시도가 앞서 올린 것과 같으면 아무것도 찍지 않음)
+# 매일 특보 — 지금 올릴 글만 (전송·기록 없음)
 ./deploy/run-warning.sh --dry-run
 ```
 
@@ -323,7 +325,7 @@ systemctl --user start weather-weekly.service    # 게시를 지금 한 번 (월
 
 매일 특보가 안 올라왔다면 먼저 `journalctl --user -u weather-warning --since today` 와 `logs/.../warning-daily.*.log`.
 `특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다` 는 정상 — 바뀐 것이 없거나(같은 시도 안의 시군·예비특보
-때만 바뀐 것 포함) 월요일 아침 주간 게시가 이미 실었음. 나머지 줄은 [`docs/logging.md`](../docs/logging.md) «매일 특보».
+때만 바뀐 것 포함) 월요일 주간 게시가 이미 실었음. 나머지 줄은 [`docs/logging.md`](../docs/logging.md) «매일 특보».
 
 ## 참고
 

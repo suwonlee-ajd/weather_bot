@@ -1,12 +1,12 @@
-"""매일 특보 게시 — 평일 08:00·12:00, 앞서 올린 것에 없던 육상 특보의 종류·수준·시도가 걸렸을 때만.
+"""매일 특보 게시 — 화~금 08:00(하루 한 번, 사용자 결정), 앞서 올린 것에 없던 육상 특보의 종류·수준·시도가 걸렸을 때만.
 풀리기만 했으면(전부든 일부든) 올리지 않고 기록만 맞춤(사용자 결정 — 해제 알림은 없음).
 글은 weekly/warning_text — 주간 게시의 꼴(본문 두 문단 → «지금 기상특보» 문단 → 출처 줄).
 
     python -m src.weekly.daily              # 새로 걸렸으면 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
     python -m src.weekly.daily --dry-run    # 게시·기록 없이 올릴 글만 출력
 
-월요일 아침은 돌지 않음(타이머) — 주간 게시(08:00)가 보낸 뒤 실은 특보를 같은 기록에 남겨 두어, 12:00 에는 그 뒤 새로
-걸린 것만 올라감. 주간 게시가 특보를 싣지 못했으면(수집·전송 실패, 타이머 꺼짐) 12:00 에 평소처럼 올림.
+월요일은 돌지 않음(타이머) — 주간 게시(08:00)가 보낸 뒤 실은 특보를 같은 기록에 남겨 두어, 화요일엔 그 뒤 새로
+걸린 것만 올라감. 주간 게시가 특보를 싣지 못했으면(수집·전송 실패, 타이머 꺼짐) 화요일에 평소처럼 올림.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def compose(alerts: Iterable[warning.Alert], last: list[str],
 
 
 def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
-    parser = argparse.ArgumentParser(description="매일 특보 게시 (평일 08:00·12:00)")
+    parser = argparse.ArgumentParser(description="매일 특보 게시 (화~금 08:00)")
     parser.add_argument("--dry-run", action="store_true", help="슬랙에 보내지 않고 기록도 남기지 않음")
     args = parser.parse_args(argv)
     setup("warning-daily")

@@ -112,7 +112,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now weather-mention.service   # 멘션 봇 (상시)
 systemctl --user enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 systemctl --user enable --now weather-weekly.timer      # 주간 게시 (월 07:50)
-systemctl --user enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00, 월 12:00 만)
+systemctl --user enable --now weather-warning.timer     # 매일 특보 (화~금 08:00)
 # Actions 에 크론을 넣어 그쪽에서 게시한다면 weather-weekly.timer 는 켜지 않음 (§4)
 
 systemctl --user status weather-mention
@@ -154,7 +154,7 @@ sudo systemctl daemon-reload
 
 sudo systemctl enable --now weather-mention.service   # 멘션 봇 (상시)
 sudo systemctl enable --now weather-weekly.timer      # 주간 게시 (월 07:50) — Actions 로 게시하면 켜지 않음 (§4)
-sudo systemctl enable --now weather-warning.timer     # 매일 특보 (평일 08:00·12:00, 월 12:00 만)
+sudo systemctl enable --now weather-warning.timer     # 매일 특보 (화~금 08:00)
 sudo systemctl enable --now weather-cleanup.timer     # 정리 (매일 04:00)
 
 systemctl status weather-mention

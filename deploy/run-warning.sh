@@ -1,5 +1,5 @@
 #!/bin/bash
-# 매일 특보 게시 진입점 — 평일 08:00·12:00(월요일은 12:00 만) 한 번씩 돌고 끝남. weather-warning.timer 가 부름.
+# 매일 특보 게시 진입점 — 화~금 08:00(월요일은 주간 게시가 실음) 한 번 돌고 끝남. weather-warning.timer 가 부름.
 # .env 를 여기서 읽어 비밀값을 유닛 파일에 복사하지 않음.
 set -euo pipefail
 

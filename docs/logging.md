@@ -9,7 +9,7 @@
 logs/2026/2026.09/weather-mention.2026-09-12.log         ← INFO 이상 전부
 logs/2026/2026.09/weather-mention.error.2026-09-12.log   ← WARNING 이상만
 logs/2026/2026.09/weekly-weather.2026-09-12.log          ← 월요일 정기 게시
-logs/2026/2026.09/warning-daily.2026-09-12.log           ← 매일 특보 (평일 08:00·12:00, 월 12:00)
+logs/2026/2026.09/warning-daily.2026-09-12.log           ← 매일 특보 (화~금 08:00)
 logs/2026/2026.09/cleanup.2026-09-12.log                 ← 매일 04:00 정리
 logs/2026/2026.09/weather-alert.2026-09-12.log           ← 실패 알림을 보낸 기록
      └연┘ └─연.월─┘ └────앱 이름────┘ └──날짜──┘

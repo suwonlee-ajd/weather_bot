@@ -13,7 +13,6 @@ from dataclasses import dataclass
 
 from src.common.config import Config
 from src.common.retention import CARD_KEEP_DAYS, CHART_KEEP_DAYS
-from src.common.text import short_date
 from src.kma import warning
 from src.kma.chart import PRODUCT, fetch_latest_chart
 from src.season.weeks import week_end_of, week_start_of
@@ -141,17 +140,15 @@ def chart_block(ctx: Context) -> Block:
     return Block(None, f"{chart.label} · 기상청", att)
 
 
-def warning_block(ctx: Context) -> Block | None:
+def warning_block(ctx: Context) -> Block:
     """게시 시각에 육상 특보(예비특보 포함)가 있을 때만, 글만. 그 뒤 바뀐 특보는 따르지 않음.
 
     대설만이 아니라 모든 종류(사용자 결정). 종류마다 머리줄 → 수준별 지역 — 순서는 기상청 표 그대로(종류 → 경보 →
     주의보 → 예비). 발표기준 원문은 싣지 않음(사용자 결정). 그래도 기준은 매번 받아 캐시와 견줌 — 주간 게시가 기준
-    갱신 확인을 겸함(사용자 요청). 실은 특보는 게시가 나간 뒤 매일 특보 게시의 기록에 남겨 화요일 아침에 되풀이하지 않게 함.
+    갱신 확인을 겸함(사용자 요청). 실은 특보는 게시가 나간 뒤 매일 특보 게시의 기록에 남겨(없으면 빈 기록)
+    화요일 아침에 되풀이하지 않게 함.
     """
     warning.criteria()
     alerts = warning.fetch()
-    paragraph = warning_paragraph(alerts)
-    if paragraph is None:
-        return None
-    return Block(paragraph, f"특보 · {warning.SOURCE} ({short_date(ctx.today)} {ctx.now:%H:%M} 기준)",
+    return Block(warning_paragraph(alerts), f"특보 · {warning.SOURCE} ({warning.stamp(ctx.now)})",
                  record=(STATE, {"key": posted_key(alerts)}))

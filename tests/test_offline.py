@@ -3269,11 +3269,15 @@ def test_warning_weekly() -> None:
         # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
         assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
         assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
-        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
-        assert sections.warning_block(ctx) is None and checked == [1, 1]
+        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 글은 빠지고 빈 기록만
+        empty = sections.warning_block(ctx)
+        assert empty.empty and empty.record == ("warning-daily", {"key": []}) and checked == [1, 1], empty
+        assert pipeline._build(next(s for s in pipeline.SECTIONS if s.name == "특보"), ctx) is not None
+        merged = pipeline.merge(SimpleNamespace(body="본문", week=None), [empty])
+        assert merged.text == "본문" and merged.records == [empty.record], merged
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함),"
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 글은 빠지고 빈 기록(기준 확인은 함),"
           " 실은 특보는 보낸 뒤 매일 특보의 기록에")
 
 

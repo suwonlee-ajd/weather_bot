@@ -1,11 +1,10 @@
-"""매일 특보 게시 — 평일 08:00·12:00, 육상 특보의 종류·수준·시도가 앞서 올린 것과 다를 때만.
+"""매일 특보 게시 — 육상 특보의 종류·수준·시도가 새로 걸렸을 때만(compose). 해제 알림은 없음(사용자 결정).
 글은 weekly/warning_text — 주간 게시의 꼴(본문 두 문단 → «지금 기상특보» 문단 → 출처 줄).
 
-    python -m src.weekly.daily              # 바뀌었으면 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
+    python -m src.weekly.daily              # 새로 걸렸으면 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
     python -m src.weekly.daily --dry-run    # 게시·기록 없이 올릴 글만 출력
 
-월요일 아침은 돌지 않음(타이머) — 주간 게시(08:00)가 보낸 뒤 실은 특보를 같은 기록에 남겨 두어, 12:00 에는 그 뒤 바뀐
-것만 올라감. 주간 게시가 특보를 싣지 못했거나(수집·전송 실패, 타이머 꺼짐) 주말에 모두 풀렸으면 12:00 에 평소처럼 올림.
+월요일은 돌지 않음(타이머) — 주간 게시가 실은 특보를 같은 기록에 남겨 두어 화요일엔 그 뒤 새로 걸린 것만.
 """
 from __future__ import annotations
 
@@ -27,21 +26,19 @@ from src.weekly.warning_text import STATE, daily_message, posted_key
 log = logging.getLogger("warning-daily")
 
 
-def compose(alerts: Iterable[warning.Alert], last: list[str], now: dt.datetime) -> tuple[str, list[str]] | None:
-    """(올릴 글, 남길 열쇠). 종류·수준·시도가 앞서 올린 것(last)과 같으면 None.
+def compose(alerts: Iterable[warning.Alert], last: list[str], now: dt.datetime) -> tuple[str | None, list[str]]:
+    """(올릴 글, 남길 열쇠). 앞서 올린 것(last)에 없던 종류·수준·시도가 있을 때만 글.
 
     같은 시도 안에서 시군만 늘고 줄거나 예비특보 때만 바뀐 것은 올리지 않음(사용자 결정 — 거의 매일 올라가지 않게).
-    모두 풀렸으면 해제 한 줄 — 앞서 올린 특보가 있을 때만.
+    풀리기만 했으면 글은 None 이고 열쇠만 — 풀렸던 특보가 다시 걸리면 새로 걸린 것으로 올라가게.
     """
     land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
     key = posted_key(land)
-    if key == last:
-        return None
-    return daily_message(land, now), key
+    return (daily_message(land, now) if set(key) - set(last) else None), key
 
 
 def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
-    parser = argparse.ArgumentParser(description="매일 특보 게시 (평일 08:00·12:00)")
+    parser = argparse.ArgumentParser(description="매일 특보 게시")
     parser.add_argument("--dry-run", action="store_true", help="슬랙에 보내지 않고 기록도 남기지 않음")
     args = parser.parse_args(argv)
     setup("warning-daily")
@@ -56,23 +53,27 @@ def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
         log.error("특보를 받지 못해 게시하지 않습니다 — %s", exc)
         return 1
     saved = store.load(STATE)
-    result = compose(alerts, saved.get("key", []) if isinstance(saved, dict) else [], now)
-    if result is None:
+    last = saved.get("key") if isinstance(saved, dict) else None
+    message, key = compose(alerts, last if isinstance(last, list) else [], now)   # 망가진 기록은 없던 것으로
+    if key == last:
         log.info("특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다")
         return 0
-    message, key = result
     if args.dry_run:
-        print(message)
+        print(message or "새로 걸린 특보 없이 풀리기만 해 올리지 않음(기록만 맞춤)")
         return 0
-    try:
-        send(channel, message, os.environ.get("SLACK_BOT_TOKEN", ""))
-    except SlackApiError as exc:
-        log.error("슬랙 전송 실패 — 채널 %s: %s", channel, exc.response.data)
-        return 1
+    if message:
+        try:
+            send(channel, message, os.environ.get("SLACK_BOT_TOKEN", ""))
+        except SlackApiError as exc:
+            log.error("슬랙 전송 실패 — 채널 %s: %s", channel, exc.response.data)
+            return 1
     if not store.save(STATE, {"key": key}):
-        log.error("게시했지만 기록을 남기지 못했습니다 — 고치기 전까지 회차마다 같은 글이 다시 올라감: %s", store.cache_dir())
+        log.error("기록을 남기지 못했습니다 — %s", store.cache_dir())
         return 1
-    log.info("특보 게시 — %s", ", ".join(key) or "해제")
+    if message:
+        log.info("특보 게시 — %s", ", ".join(key))
+    else:
+        log.info("특보가 풀리기만 해 게시하지 않고 기록만 맞춥니다 — 남은 것: %s", ", ".join(key) or "없음")
     return 0
 
 

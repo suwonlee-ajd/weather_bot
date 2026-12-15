@@ -113,9 +113,8 @@ def _build(section: Section, ctx: Context) -> Block | None:
         log.warning("%s 영역 실패 — 이 영역은 빠짐 (%.1f초)", section.name, time.monotonic() - started,
                     exc_info=True)
         return None
-    if block is not None and block.empty:       # 출처만 남은 덩어리 — 종합에서 빠지므로 «완료» 라 남기지 않음
-        block = None
-    log.info("%s 영역 %s (%.1f초)", section.name, "완료" if block else "해당 없음", time.monotonic() - started)
+    shown = block is not None and not block.empty    # 출처만 남은 덩어리는 종합에서 빠짐 — 기록은 남김
+    log.info("%s 영역 %s (%.1f초)", section.name, "완료" if shown else "해당 없음", time.monotonic() - started)
     return block
 
 
@@ -127,8 +126,8 @@ def _result(section: Section, future: Future) -> Block | None:
 
 
 def merge(weather: Weather, blocks: list[Block]) -> Post:
-    """본문 → 문단 → 출처 줄, 첨부는 영역 순서. 글도 그림도 없는 덩어리는 출처까지 빠짐."""
+    """본문 → 문단 → 출처 줄, 첨부는 영역 순서. 글도 그림도 없는 덩어리는 출처까지 빠짐 — 기록은 남김."""
     message = Message(weather.body)
     for block in blocks:
         message.add(block)
-    return Post(weather.week, message.to_slack(), message.attachments, [b.record for b in message.blocks if b.record])
+    return Post(weather.week, message.to_slack(), message.attachments, [b.record for b in blocks if b.record])

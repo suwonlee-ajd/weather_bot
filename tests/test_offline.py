@@ -3269,19 +3269,24 @@ def test_warning_weekly() -> None:
         # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
         assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
         assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
-        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 영역이 빠져도 기준 확인은 함
-        assert sections.warning_block(ctx) is None and checked == [1, 1]
+        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 글은 빠지고 빈 기록만
+        empty = sections.warning_block(ctx)
+        assert empty.empty and empty.record == ("warning-daily", {"key": []}) and checked == [1, 1], empty
+        assert pipeline._build(next(s for s in pipeline.SECTIONS if s.name == "특보"), ctx) is not None
+        merged = pipeline.merge(SimpleNamespace(body="본문", week=None), [empty])
+        assert merged.text == "본문" and merged.records == [empty.record], merged
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 영역 빠짐(기준 확인은 함),"
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 글은 빠지고 빈 기록(기준 확인은 함),"
           " 실은 특보는 보낸 뒤 매일 특보의 기록에")
 
 
 def test_warning_daily() -> None:
-    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 종류·수준·시도가 바뀔 때만, 해제 한 줄 한 번, 월요일은 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 새 종류·수준·시도가 걸릴 때만(풀리기만 하면 기록만), 화요일은 월요일 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
     import dataclasses
     import io
     from types import SimpleNamespace
+    from unittest import mock
 
     import requests
     from bs4 import BeautifulSoup
@@ -3293,8 +3298,9 @@ def test_warning_daily() -> None:
     from src.weekly import daily, warning_text
 
     alerts = warning.parse(BeautifulSoup(WARNING_HTML, "lxml"))
+    cold = dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")
     thu = dt.datetime(2026, 12, 10, 8, 0, tzinfo=KST)
-    mon = dt.datetime(2026, 12, 14, 12, 0, tzinfo=KST)     # 월요일 아침은 타이머가 돌리지 않음
+    tue = dt.datetime(2026, 12, 15, 8, 0, tzinfo=KST)      # 월요일은 타이머가 돌리지 않음 — 주간 게시가 실음
     sent: list = []
     current: list = [alerts]
 
@@ -3311,6 +3317,9 @@ def test_warning_daily() -> None:
 
     def run(*args: str, now: dt.datetime = thu) -> int:
         return daily.main(list(args), now=now)
+
+    def record_key() -> list:
+        return store.load(warning_text.STATE)["key"]
 
     orig = (daily.setup, daily.send, warning.fetch)
     saved = {k: os.environ.pop(k, None) for k in ("SLACK_WEATHER_CHANNEL", "SLACK_WEEKLY_CHANNEL", "SLACK_CHANNEL_ID")}
@@ -3329,8 +3338,7 @@ def test_warning_daily() -> None:
                 "_특보 · 기상청 기상특보 발효현황 (12/10 08:00 기준)_\n",
             ], out.getvalue()
             # 시도가 같은 특보는 한 번에 — 시도가 다르면 따로
-            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4],
-                    dataclasses.replace(alerts[4], kind="한파", region="강원도(철원군)")]
+            both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4], cold]
             assert warning_text._lead(both) == "지금 *강원에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
                 warning_text._lead(both)
             ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
@@ -3346,41 +3354,50 @@ def test_warning_daily() -> None:
             current[0] = [dataclasses.replace(alerts[0], region="강원도(고성군산지)"),
                           dataclasses.replace(alerts[1], starts="2026-12-09 오후(12~18시)"), *alerts[2:]]
             assert run() == 0 and len(sent) == 1
-            current[0] = alerts[:1]                                   # 예비특보·강풍이 풀림
-            assert run() == 0 and len(sent) == 2 and "강풍" not in sent[1][1]
-            current[0] = [dataclasses.replace(alerts[0], level="주의보")]    # 수준이 바뀜
-            assert run() == 0 and len(sent) == 3 and "• 주의보 — 강원" in sent[2][1], sent[2]
-            current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림
-            assert run() == 0 and len(sent) == 4 and sent[3][1].startswith(warning_text.LIFTED), sent[3]
-            assert run() == 0 and len(sent) == 4                      # 해제는 한 번만
+            current[0] = alerts[:1]                                   # 예비특보·강풍이 풀리기만 함 — 올리지 않고 기록만
+            assert run() == 0 and len(sent) == 1 and record_key() == warning_text.posted_key(alerts[:1])
+            lower = [dataclasses.replace(alerts[0], level="주의보")]
+            current[0] = lower                                        # 수준이 바뀜 — 새로 걸린 것
+            assert run() == 0 and len(sent) == 2 and "• 주의보 — 강원" in sent[1][1], sent[1]
+            current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림, 해제 글 없음
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert run("--dry-run") == 0
+            assert out.getvalue().startswith("새로 걸린 특보 없이 풀리기만 해") and len(sent) == 2 and record_key(), out.getvalue()
+            with mock.patch.object(store, "save", return_value=False):
+                assert run() == 1 and len(sent) == 2                  # 기록 실패 — 알림
+            assert run() == 0 and len(sent) == 2 and record_key() == []
+            current[0] = lower                                        # 풀렸던 특보가 다시 걸림 — 올림
+            assert run() == 0 and len(sent) == 3
             current[0] = None
-            assert run() == 1 and len(sent) == 4                      # 못 받으면 실패
+            assert run() == 1 and len(sent) == 3                      # 못 받으면 실패
 
-            # 월요일 — 주간 게시가 보낸 뒤 실은 특보를 같은 기록에 남김(test_warning_weekly) → 12시엔 그 뒤 바뀐 것만
+            # 월요일 주간 게시가 보낸 뒤 실은 특보를 같은 기록에 남김(test_warning_weekly) → 화요일엔 그 뒤 새로 걸린 것만
             current[0] = alerts
             store.save(warning_text.STATE, {"key": warning_text.posted_key(alerts)})
-            assert run(now=mon) == 0 and len(sent) == 4
-            current[0] = alerts[:1]
+            assert run(now=tue) == 0 and len(sent) == 3
+            current[0] = [*alerts, cold]                              # 한파가 새로 걸림
             daily.send = refuse
-            assert run(now=mon) == 1                                  # 전송 실패
+            assert run(now=tue) == 1                                  # 전송 실패
             daily.send = record
-            assert run(now=mon) == 0 and len(sent) == 5               # 기록하지 않았으니 다음 회차에 올림
-            current[0] = alerts                                       # 기록을 못 남기면 실패 — 알림 없이 회차마다 되풀이하지 않게
-            orig_save, store.save = store.save, (lambda name, data: False)
-            try:
-                assert run(now=mon) == 1 and len(sent) == 6
-            finally:
-                store.save = orig_save
-            current[0] = []                       # 주말에 모두 풀림 — 주간 게시엔 특보가 없어 기록도 없음, 12시에 해제
-            assert run(now=mon) == 0 and len(sent) == 7 and sent[6][1].startswith(warning_text.LIFTED), sent[6]
+            assert run(now=tue) == 0 and len(sent) == 4               # 기록하지 않았으니 다음 회차에 올림
+            current[0] = lower                                        # 기록을 못 남기면 실패 — 알림 없이 회차마다 되풀이하지 않게
+            with mock.patch.object(store, "save", return_value=False):
+                assert run(now=tue) == 1 and len(sent) == 5
+            current[0] = []                       # 모두 풀림 — 기록만 비움
+            assert run(now=tue) == 0 and len(sent) == 5 and record_key() == []
+            current[0] = alerts
+            store.save(warning_text.STATE, {"key": None})            # 망가진 기록은 없던 것으로
+            assert run(now=tue) == 0 and len(sent) == 6
     finally:
         daily.setup, daily.send, warning.fetch = orig
         for k, v in saved.items():
             os.environ.pop(k, None)
             if v is not None:
                 os.environ[k] = v
-    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 종류·수준·시도가 바뀔 때만(시군·예비 때는 견주지 않음), 해제는 한 번,"
-          " 월요일은 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
+    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 새 종류·수준·시도가 걸릴 때만(시군·예비 때는 견주지 않음),"
+          " 풀리기만 하면 기록만(해제 글 없음), 풀렸다 다시 걸리면 올림,"
+          " 화요일은 월요일 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
 
 
 def test_warning_tips() -> None:

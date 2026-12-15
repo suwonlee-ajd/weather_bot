@@ -1,4 +1,4 @@
-"""특보 글 — 주간 게시의 «지금 기상특보» 문단, 매일 특보 게시의 본문(지금 특보 · 권하는 말)과 해제 한 줄,
+"""특보 글 — 주간 게시의 «지금 기상특보» 문단, 매일 특보 게시의 본문(지금 특보 · 권하는 말),
 둘이 같이 쓰는 게시 기록(무엇을 올렸나). 언제 올릴지(앞서 올린 것과 견주기)는 weekly/daily."""
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from src.weekly.paragraph import Block, Message, Paragraph
 
 log = logging.getLogger(__name__)
 
-LIFTED = ":white_check_mark: *기상특보 해제* — 앞서 알린 육상 특보가 지금은 모두 풀렸습니다"
 CLOSING = "출퇴근길 안전에 유의하시기 바랍니다."
 RANK = {level: i for i, level in enumerate(("예비", "주의보", "경보", "중대경보"))}
 STATE = "warning-daily"        # data/cache/warning-daily.json — 마지막으로 올린 특보의 종류·수준·시도(주간·매일 게시가 남김)
@@ -40,12 +39,9 @@ def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
 
 
 def daily_message(land: list[warning.Alert], now: dt.datetime) -> str:
-    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). 모두 풀렸으면 해제 한 줄."""
+    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). land 는 비어 있지 않음."""
     credit = f"특보 · {warning.SOURCE} ({warning.stamp(now)})"
-    paragraph = warning_paragraph(land)
-    if paragraph is None:
-        return f"{LIFTED}\n\n_{credit}_"
-    return Message(f"{_lead(land)}\n\n{_tips(land)}").add(Block(paragraph, credit)).to_slack()
+    return Message(f"{_lead(land)}\n\n{_tips(land)}").add(Block(warning_paragraph(land), credit)).to_slack()
 
 
 def _lead(land: list[warning.Alert]) -> str:

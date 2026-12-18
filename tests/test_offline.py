@@ -3282,7 +3282,7 @@ def test_warning_weekly() -> None:
 
 
 def test_warning_daily() -> None:
-    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 새 종류·수준·시도가 걸릴 때만(풀리기만 하면 기록만), 화요일은 월요일 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 주의보·경보의 새 종류·수준·시도가 걸릴 때만(예비특보만·풀리기만 하면 기록만), 화요일은 월요일 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
     import dataclasses
     import io
     from types import SimpleNamespace
@@ -3341,8 +3341,8 @@ def test_warning_daily() -> None:
             both = [*alerts[:1], dataclasses.replace(alerts[0], level="주의보", region="강원도(태백시)"), alerts[4], cold]
             assert warning_text._lead(both) == "지금 *강원에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
                 warning_text._lead(both)
-            ahead = daily.compose([a for a in alerts if a.level == "예비"], [], thu)[0]
-            assert ahead.startswith("지금 대설 예비특보가 나와 있습니다.\n\n:snowman: "), ahead
+            advance = [a for a in alerts if a.level == "예비"]           # 예비특보만 — 글 없이 열쇠만
+            assert daily.compose(advance, [], thu) == (None, warning_text.posted_key(advance))
             assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
 
             os.environ["SLACK_WEATHER_CHANNEL"] = "C_WARN"
@@ -3359,11 +3359,13 @@ def test_warning_daily() -> None:
             lower = [dataclasses.replace(alerts[0], level="주의보")]
             current[0] = lower                                        # 수준이 바뀜 — 새로 걸린 것
             assert run() == 0 and len(sent) == 2 and "• 주의보 — 강원" in sent[1][1], sent[1]
+            current[0] = [*lower, alerts[1]]                          # 예비특보만 새로 나옴 — 올리지 않고 기록만
+            assert run() == 0 and len(sent) == 2 and record_key() == warning_text.posted_key(current[0])
             current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림, 해제 글 없음
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 assert run("--dry-run") == 0
-            assert out.getvalue().startswith("새로 걸린 특보 없이 풀리기만 해") and len(sent) == 2 and record_key(), out.getvalue()
+            assert out.getvalue().startswith("새로 걸린 주의보·경보가 없어") and len(sent) == 2 and record_key(), out.getvalue()
             with mock.patch.object(store, "save", return_value=False):
                 assert run() == 1 and len(sent) == 2                  # 기록 실패 — 알림
             assert run() == 0 and len(sent) == 2 and record_key() == []
@@ -3395,8 +3397,8 @@ def test_warning_daily() -> None:
             os.environ.pop(k, None)
             if v is not None:
                 os.environ[k] = v
-    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 새 종류·수준·시도가 걸릴 때만(시군·예비 때는 견주지 않음),"
-          " 풀리기만 하면 기록만(해제 글 없음), 풀렸다 다시 걸리면 올림,"
+    print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 주의보·경보의 새 종류·수준·시도가 걸릴 때만(시군·예비 때는 견주지 않음),"
+          " 예비특보만·풀리기만 하면 기록만(해제 글 없음), 풀렸다 다시 걸리면 올림,"
           " 화요일은 월요일 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
 
 

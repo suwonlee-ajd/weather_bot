@@ -39,7 +39,7 @@ def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
 
 
 def daily_message(land: list[warning.Alert], now: dt.datetime) -> str:
-    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). land 는 비어 있지 않음."""
+    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). land 에 주의보·경보가 있음."""
     credit = f"특보 · {warning.SOURCE} ({warning.stamp(now)})"
     return Message(f"{_lead(land)}\n\n{_tips(land)}").add(Block(warning_paragraph(land), credit)).to_slack()
 
@@ -51,8 +51,6 @@ def _lead(land: list[warning.Alert]) -> str:
         if a.level != "예비":
             issued.setdefault(a.kind + a.level, []).extend(map(warning.short_province, warning.provinces([a])))
     ahead = "·".join(dict.fromkeys(a.kind for a in land if a.level == "예비"))
-    if not issued:
-        return f"지금 {ahead} 예비특보가 나와 있습니다."
     # 시도가 같은 특보는 한 번에 — «강원도에 대설경보, 강원도에 대설주의보» 처럼 되풀이하지 않게
     grouped: dict[tuple[str, ...], list[str]] = {}
     for name, where in issued.items():

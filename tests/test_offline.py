@@ -3267,9 +3267,9 @@ def test_warning_weekly() -> None:
                                                     "추자도", "흑산도.홍도", "제주도먼바다")] == [
             "충북", "전남", "전북", "서울", "세종", "추자도", "흑산도.홍도", "제주도먼바다"]
         # 실은 특보를 보낸 뒤 매일 특보의 기록에 남김 — 풍랑 빼고, 시군·예비 때 없이
-        assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도', '대설 예비 강원도', '대설 예비 경상북도']}), block.record
+        assert block.record == ("warning-daily", {"key": ['강풍 주의보 서해5도', '대설 경보 강원도']}), block.record
         assert pipeline.merge(SimpleNamespace(body="본문", week=None), [block]).records == [block.record]
-        warning.fetch = lambda: alerts[3:4]           # 해상 풍랑만 — 글은 빠지고 빈 기록만
+        warning.fetch = lambda: alerts[1:4]           # 예비특보·해상 풍랑만 — 글은 빠지고 빈 기록만
         empty = sections.warning_block(ctx)
         assert empty.empty and empty.record == ("warning-daily", {"key": []}) and checked == [1, 1], empty
         assert pipeline._build(next(s for s in pipeline.SECTIONS if s.name == "특보"), ctx) is not None
@@ -3277,12 +3277,12 @@ def test_warning_weekly() -> None:
         assert merged.text == "본문" and merged.records == [empty.record], merged
     finally:
         warning.fetch, warning.criteria = orig
-    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없으면 글은 빠지고 빈 기록(기준 확인은 함),"
+    print("[ok] 특보 주간 게시 — 종류별 머리줄·수준별 지역(기준 원문 없음), 해상 풍랑 뺌, 없거나 예비특보만이면 글은 빠지고 빈 기록(기준 확인은 함),"
           " 실은 특보는 보낸 뒤 매일 특보의 기록에")
 
 
 def test_warning_daily() -> None:
-    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 주의보·경보의 새 종류·수준·시도가 걸릴 때만(예비특보만·풀리기만 하면 기록만), 화요일은 월요일 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
+    """매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단 + 출처), 주의보·경보의 새 종류·수준·시도가 걸릴 때만(예비특보만이면 올리지 않음, 풀리기만 하면 기록만), 화요일은 월요일 주간 게시의 기록과 견줌, 기록을 못 남기면 실패."""
     import dataclasses
     import io
     from types import SimpleNamespace
@@ -3342,7 +3342,7 @@ def test_warning_daily() -> None:
             assert warning_text._lead(both) == "지금 *강원에* 대설경보·대설주의보·한파주의보, *서해5도에* 강풍주의보가 내려져 있습니다.", \
                 warning_text._lead(both)
             advance = [a for a in alerts if a.level == "예비"]           # 예비특보만 — 글 없이 열쇠만
-            assert daily.compose(advance, [], thu) == (None, warning_text.posted_key(advance))
+            assert daily.compose(advance, [], thu) == (None, [])
             assert not (data / "cache" / "warning-daily.json").exists()   # 기록하지 않음
 
             os.environ["SLACK_WEATHER_CHANNEL"] = "C_WARN"
@@ -3359,13 +3359,13 @@ def test_warning_daily() -> None:
             lower = [dataclasses.replace(alerts[0], level="주의보")]
             current[0] = lower                                        # 수준이 바뀜 — 새로 걸린 것
             assert run() == 0 and len(sent) == 2 and "• 주의보 — 강원" in sent[1][1], sent[1]
-            current[0] = [*lower, alerts[1]]                          # 예비특보만 새로 나옴 — 올리지 않고 기록만
-            assert run() == 0 and len(sent) == 2 and record_key() == warning_text.posted_key(current[0])
+            current[0] = [*lower, alerts[1]]                          # 예비특보만 새로 나옴 — 올리지 않음
+            assert run() == 0 and len(sent) == 2
             current[0] = alerts[3:4]                                  # 해상 풍랑만 — 육상 특보는 모두 풀림, 해제 글 없음
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 assert run("--dry-run") == 0
-            assert out.getvalue().startswith("새로 걸린 주의보·경보가 없어") and len(sent) == 2 and record_key(), out.getvalue()
+            assert out.getvalue().startswith("새로 걸린 특보 없이 풀리기만 해") and len(sent) == 2 and record_key(), out.getvalue()
             with mock.patch.object(store, "save", return_value=False):
                 assert run() == 1 and len(sent) == 2                  # 기록 실패 — 알림
             assert run() == 0 and len(sent) == 2 and record_key() == []
@@ -3398,7 +3398,7 @@ def test_warning_daily() -> None:
             if v is not None:
                 os.environ[k] = v
     print("[ok] 매일 특보 게시 — 주간 꼴(본문 두 문단 + 특보 문단), 주의보·경보의 새 종류·수준·시도가 걸릴 때만(시군·예비 때는 견주지 않음),"
-          " 예비특보만·풀리기만 하면 기록만(해제 글 없음), 풀렸다 다시 걸리면 올림,"
+          " 예비특보만이면 올리지 않음, 풀리기만 하면 기록만(해제 글 없음), 풀렸다 다시 걸리면 올림,"
           " 화요일은 월요일 주간 게시의 기록과 견줌, 채널 없음·수집 실패·전송 실패·기록 실패는 실패(전송 실패는 다음에 다시)")
 
 

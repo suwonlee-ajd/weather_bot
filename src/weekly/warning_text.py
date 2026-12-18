@@ -20,18 +20,18 @@ STATE = "warning-daily"        # data/cache/warning-daily.json — 지난 회차
 
 
 def posted_key(alerts: Iterable[warning.Alert]) -> list[str]:
-    """게시 기록의 열쇠 — 육상 특보의 «종류 수준 시도». 같은 시도 안의 시군·예비특보 때는 넣지 않음(사용자 결정)."""
-    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
+    """게시 기록의 열쇠 — 육상 주의보·경보의 «종류 수준 시도». 같은 시도 안의 시군·예비특보는 넣지 않음(사용자 결정)."""
+    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS and a.level != "예비"]
     return sorted({f"{a.kind} {a.level} {p}" for a in land for p in warning.provinces([a])})
 
 
 def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
-    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 없으면 None."""
-    kinds = warning.grouped(a for a in alerts if a.kind not in warning.SEA_WARNINGS)
-    if not kinds:
+    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 예비특보만이거나 없으면 None(사용자 결정)."""
+    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
+    if all(a.level == "예비" for a in land):
         return None
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")
-    for kind, levels in kinds.items():
+    for kind, levels in warning.grouped(land).items():
         paragraph.line(bold(kind))
         for level, regions in levels.items():
             paragraph.add(level, " · ".join(regions))

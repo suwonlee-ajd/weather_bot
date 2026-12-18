@@ -27,14 +27,14 @@ log = logging.getLogger("warning-daily")
 
 
 def compose(alerts: Iterable[warning.Alert], last: list[str], now: dt.datetime) -> tuple[str | None, list[str]]:
-    """(올릴 글, 남길 열쇠). 앞서 올린 것(last)에 없던 주의보·경보의 종류·수준·시도가 있을 때만 글.
+    """(올릴 글, 남길 열쇠). 앞서 올린 것(last)에 없던 종류·수준·시도가 있을 때만 글.
 
     같은 시도 안에서 시군만 늘고 줄거나 예비특보 때만 바뀐 것은 올리지 않음(사용자 결정 — 거의 매일 올라가지 않게).
-    예비특보만 새로 나왔거나 풀리기만 했으면 글은 None 이고 열쇠만 — 주의보·경보가 새로 걸리면 그때 올라감(글엔 예비특보도).
+    풀리기만 했으면 글은 None 이고 열쇠만 — 풀렸던 특보가 다시 걸리면 새로 걸린 것으로 올라가게.
     """
     land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
-    issued = posted_key(a for a in land if a.level != "예비")
-    return (daily_message(land, now) if set(issued) - set(last) else None), posted_key(land)
+    key = posted_key(land)
+    return (daily_message(land, now) if set(key) - set(last) else None), key
 
 
 def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
         log.info("특보의 종류·수준·시도가 앞서 올린 것과 같아 게시하지 않습니다")
         return 0
     if args.dry_run:
-        print(message or "새로 걸린 주의보·경보가 없어 올리지 않음(기록만 맞춤)")
+        print(message or "새로 걸린 특보 없이 풀리기만 해 올리지 않음(기록만 맞춤)")
         return 0
     if message:
         try:
@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
     if message:
         log.info("특보 게시 — %s", ", ".join(key))
     else:
-        log.info("새로 걸린 주의보·경보가 없어 게시하지 않고 기록만 맞춥니다 — 지금: %s", ", ".join(key) or "없음")
+        log.info("특보가 풀리기만 해 게시하지 않고 기록만 맞춥니다 — 남은 것: %s", ", ".join(key) or "없음")
     return 0
 
 

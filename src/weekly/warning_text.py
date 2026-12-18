@@ -20,18 +20,18 @@ STATE = "warning-daily"        # data/cache/warning-daily.json — 지난 회차
 
 
 def posted_key(alerts: Iterable[warning.Alert]) -> list[str]:
-    """게시 기록의 열쇠 — 육상 특보의 «종류 수준 시도». 같은 시도 안의 시군·예비특보 때는 넣지 않음(사용자 결정)."""
-    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
+    """게시 기록의 열쇠 — 육상 주의보·경보의 «종류 수준 시도». 같은 시도 안의 시군·예비특보는 넣지 않음(사용자 결정)."""
+    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS and a.level != "예비"]
     return sorted({f"{a.kind} {a.level} {p}" for a in land for p in warning.provinces([a])})
 
 
 def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
-    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 없으면 None."""
-    kinds = warning.grouped(a for a in alerts if a.kind not in warning.SEA_WARNINGS)
-    if not kinds:
+    """«지금 기상특보» 문단 — 육상 특보만 종류별로. 예비특보만이거나 없으면 None(사용자 결정)."""
+    land = [a for a in alerts if a.kind not in warning.SEA_WARNINGS]
+    if all(a.level == "예비" for a in land):
         return None
     paragraph = Paragraph("지금 기상특보", emoji=":warning:")
-    for kind, levels in kinds.items():
+    for kind, levels in warning.grouped(land).items():
         paragraph.line(bold(kind))
         for level, regions in levels.items():
             paragraph.add(level, " · ".join(regions))
@@ -39,7 +39,7 @@ def warning_paragraph(alerts: Iterable[warning.Alert]) -> Paragraph | None:
 
 
 def daily_message(land: list[warning.Alert], now: dt.datetime) -> str:
-    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). land 는 비어 있지 않음."""
+    """매일 특보 게시 글 — 주간 게시의 꼴(본문 두 문단 → 특보 문단 → 출처 줄). land 에 주의보·경보가 있음."""
     credit = f"특보 · {warning.SOURCE} ({warning.stamp(now)})"
     return Message(f"{_lead(land)}\n\n{_tips(land)}").add(Block(warning_paragraph(land), credit)).to_slack()
 
@@ -51,8 +51,6 @@ def _lead(land: list[warning.Alert]) -> str:
         if a.level != "예비":
             issued.setdefault(a.kind + a.level, []).extend(map(warning.short_province, warning.provinces([a])))
     ahead = "·".join(dict.fromkeys(a.kind for a in land if a.level == "예비"))
-    if not issued:
-        return f"지금 {ahead} 예비특보가 나와 있습니다."
     # 시도가 같은 특보는 한 번에 — «강원도에 대설경보, 강원도에 대설주의보» 처럼 되풀이하지 않게
     grouped: dict[tuple[str, ...], list[str]] = {}
     for name, where in issued.items():

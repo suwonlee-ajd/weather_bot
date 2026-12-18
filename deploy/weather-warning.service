@@ -1,4 +1,4 @@
-# 매일 특보 (타이머가 부르는 일회성 반복 실행) — 종류·수준·시도가 새로 걸렸을 때만 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
+# 매일 특보 (타이머가 부르는 일회성 반복 실행) — 주의보·경보의 종류·수준·시도가 새로 걸렸을 때만 SLACK_WEATHER_CHANNEL(주간 게시와 같은 채널)에 게시
 [Unit]
 Description=Weather Warning - daily post
 After=network-online.target
